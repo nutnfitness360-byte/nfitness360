@@ -63,7 +63,9 @@ export default function LoginPage() {
   // Marca ARETIA en específico (excluye Fitmeal/Natalia): solo para mostrar su logo en la portada.
   // Nutri Ale Go vive en nutrialego.aretia.mx (contiene "aretia") pero NO es Aretia: tiene su propio logo.
   const esNutriAleGo = (host.indexOf('nutrialego') !== -1) || ((process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase() === 'nutri ale go');
-  const esAretia = !esNutriAleGo && ((host.indexOf('aretia') !== -1) || (host.indexOf('sistemanutricio') !== -1) || ((process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase() === 'aretia'));
+  // Nataly Mendoza vive en natalymendoza.aretia.mx (contiene "aretia") pero NO es Aretia: usa su propia marca.
+  const esNataly = (host.indexOf('natalymendoza') !== -1) || ((process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase() === 'nataly mendoza');
+  const esAretia = !esNutriAleGo && !esNataly && ((host.indexOf('aretia') !== -1) || (host.indexOf('sistemanutricio') !== -1) || ((process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase() === 'aretia'));
   // Instancia GENÉRICA (nueva, sin código): logo claro por variable.
   const LOGO_CLARO = process.env.REACT_APP_LOGO_CLARO || '';
   const portadaTitulo = process.env.REACT_APP_PORTADA_TITULO || (esSistemaNutricio ? ('Bienvenido a ' + (process.env.REACT_APP_MARCA_NOMBRE || 'Aretia')) : 'Agenda tu cita con Natalia');

@@ -301,14 +301,15 @@ function crearCita_(body) {
     }
   }
 
-  // ---- Enviar el correo de confirmación ----
-  var fechaBonita = fechaLarga_(fecha);
-  var asunto = (online ? "Confirmación de tu cita en línea | " : "Confirmación de tu cita | ") + NEGOCIO;
-  var html = online
-    ? correoOnline_(nombre, fechaBonita, hora, meetLink, esSeguimiento)
-    : correoPresencial_(nombre, fechaBonita, hora, esSeguimiento);
-
-  MailApp.sendEmail({ to: correo, subject: asunto, htmlBody: html, name: NUTRIOLOGA + " · " + NEGOCIO });
+  // ---- Enviar el correo de confirmación (salvo que el plan no lo incluya: Esencial envía sinCorreoConfirmacion=true) ----
+  if (!body.sinCorreoConfirmacion) {
+    var fechaBonita = fechaLarga_(fecha);
+    var asunto = (online ? "Confirmación de tu cita en línea | " : "Confirmación de tu cita | ") + NEGOCIO;
+    var html = online
+      ? correoOnline_(nombre, fechaBonita, hora, meetLink, esSeguimiento)
+      : correoPresencial_(nombre, fechaBonita, hora, esSeguimiento);
+    MailApp.sendEmail({ to: correo, subject: asunto, htmlBody: html, name: NUTRIOLOGA + " · " + NEGOCIO });
+  }
 
   return json_({ ok: true, action: "crearCita", eventId: eventId, meet: meetLink });
 }
