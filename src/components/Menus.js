@@ -5,6 +5,8 @@ import { buildReportHTML, generarPorcionesTexto, esPorciones } from '../report/r
 import { cargarPerfilPdf } from '../utils/multiTenant';
 import { matchFotoKey, buscarFotos, fotoUrl, fotosDataMap, setBancoCustom, keysDeNombre, slugPlatillo } from '../utils/matchFoto';
 import HistoriaClinica from './HistoriaClinica';
+import { puede } from '../utils/plan';
+const IA_MENUS_ON = puede('iaMenus');
 import { gridKeyDown } from '../utils/gridNav';
 
 /* ============================================================
@@ -1106,9 +1108,9 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
         <button style={S.toolBtn} onClick={() => setVerNotas(true)} title="Consultar las notas de seguimiento sin salir">Ver notas de seguimiento</button>
         <button style={S.toolBtn} onClick={() => setShowCfg(true)}>Reconfigurar</button>
         <button style={S.toolBtn} onClick={redistribuir}>Redistribuir equivalentes</button>
-        <button style={{ ...S.toolBtn, ...S.iaBtn }} onClick={generarIA} disabled={iaBusy}>{iaBusy ? 'Generando…' : 'Generar todos con IA ✦'}</button>
-        <button style={S.toolBtn} onClick={generarListaSuper} disabled={listaBusy}>{listaBusy ? 'Generando…' : 'Lista del súper'}</button>
-        <button style={S.toolBtn} onClick={() => { setSegNota(ultimaNota ? (ultimaNota.texto || '') : ''); setShowSeg(true); }} disabled={iaBusy || segBusy}>Aplicar cambios de seguimiento ✦</button>
+        {IA_MENUS_ON && (<button style={{ ...S.toolBtn, ...S.iaBtn }} onClick={generarIA} disabled={iaBusy}>{iaBusy ? 'Generando…' : 'Generar todos con IA ✦'}</button>)}
+        {IA_MENUS_ON && (<button style={S.toolBtn} onClick={generarListaSuper} disabled={listaBusy}>{listaBusy ? 'Generando…' : 'Lista del súper'}</button>)}
+        {IA_MENUS_ON && (<button style={S.toolBtn} onClick={() => { setSegNota(ultimaNota ? (ultimaNota.texto || '') : ''); setShowSeg(true); }} disabled={iaBusy || segBusy}>Aplicar cambios de seguimiento ✦</button>)}
       </div>
       <div style={S.iaNote}>Puedes generar todos los menús de golpe, o regenerar <b>una sola opción</b> con el botón <b>IA ✦</b> de cada tarjeta — así arreglas las que no sirven sin tocar las que ya quedaron bien. La IA solo sugiere: <b>revisa y edita</b> antes de guardar.</div>
 
@@ -1258,7 +1260,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
                   <div key={oi} style={S.opt}>
                     <div style={S.optHead}>
                       <span style={S.optTag}>Opción {oi + 1}</span>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      {IA_MENUS_ON && (<div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         <button style={S.optIaBtn}
                           onClick={() => ajustarGramajesOpcion(idx, oi)}
                           disabled={iaBusy || ajuBusy === (idx + ':' + oi) || opBusy === (idx + ':' + oi)}
@@ -1270,7 +1272,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
                           disabled={iaBusy || opBusy === (idx + ':' + oi) || ajuBusy === (idx + ':' + oi)}>
                           {opBusy === (idx + ':' + oi) ? 'Generando…' : 'IA ✦'}
                         </button>
-                      </div>
+                      </div>)}
                     </div>
                     <div style={{ position: 'relative' }}>
                       <input style={S.optName} placeholder="Nombre del platillo" value={o.nombre}

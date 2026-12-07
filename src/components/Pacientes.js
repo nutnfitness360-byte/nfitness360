@@ -16,11 +16,14 @@ import { buildRecomendacionesHTML } from '../report/recomendacionesHTML';
 import RichArea from './RichArea';
 import { renderRich } from '../utils/richText';
 import { apegoPorPeriodo } from '../utils/apego';
+import { puede, limitePacientes } from '../utils/plan';
 
 // Función nueva oculta mientras se prueba: solo aparece donde REACT_APP_RUTINA_IA=true.
 const RUTINA_ON = String(process.env.REACT_APP_RUTINA_IA || '').toLowerCase() === 'true';
 // Plan deportivo (alto rendimiento): visible por defecto; se apaga por instancia con REACT_APP_DEPORTIVO=false.
-const DEPORTIVO_ON = String(process.env.REACT_APP_DEPORTIVO || 'true').toLowerCase() !== 'false';
+const DEPORTIVO_ON = puede('deportivo');
+const INBODY_ON = puede('inbody');
+const ISAK_ON = puede('isak');
 
 /* ===== utilidades ===== */
 const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
@@ -319,6 +322,11 @@ export default function Pacientes({ onRegisterExitGuard, resetToList }) {
   const guardarHistoriaNueva = async (h) => {
     const der = derivar(h);
     if (!der.nombre) { setErr('Escribe el nombre en "Datos generales".'); throw new Error('sin nombre'); }
+    const _lim = limitePacientes();
+    if (Number.isFinite(_lim) && pacientes.length >= _lim) {
+      setErr('Alcanzaste el límite de tu plan (' + _lim + ' pacientes). Para pacientes ilimitados, sube de plan.');
+      throw new Error('limite pacientes');
+    }
     // El expediente del paciente NO guarda la historia clínica embebida (así no llega a su navegador).
     const ref = await addDoc(collection(db, 'pacientes'), {
       codigo: (h.datos && h.datos.pacienteNo) || nextCodigo(), ...der,
@@ -1323,8 +1331,8 @@ export default function Pacientes({ onRegisterExitGuard, resetToList }) {
                   </div>
                 )}
 
-                {archHeader('isak', 'Reportes ISAK')}
-                {archSec.isak && (
+                {ISAK_ON && archHeader('isak', 'Reportes ISAK')}
+                {ISAK_ON && archSec.isak && (
                   <div style={S.archBody}>
                     <label style={S.upload}>
                       <input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={e => setIsakFile(e.target.files && e.target.files[0])} />
@@ -1468,11 +1476,11 @@ export default function Pacientes({ onRegisterExitGuard, resetToList }) {
             {panel === 'inbody' && (
               <div style={S.panelBody}>
                 <div style={S.segWrap}>
-                  <button style={medMode === 'inbody' ? S.segOn : S.segOff} onClick={() => setMedMode('inbody')}>InBody</button>
+                  {INBODY_ON && <button style={medMode === 'inbody' ? S.segOn : S.segOff} onClick={() => setMedMode('inbody')}>InBody</button>}
                   <button style={medMode === 'manual' ? S.segOn : S.segOff} onClick={() => setMedMode('manual')}>Manual</button>
                 </div>
 
-                {medMode === 'inbody' && (
+                {INBODY_ON && medMode === 'inbody' && (
                   <div>
                     <div style={S.note}>Sube el PDF o la imagen (JPG/PNG) del InBody y el sistema lo lee automáticamente (IA): extrae peso, % de grasa, masa muscular, masa grasa, grasa visceral, agua y TMB, y alimenta las gráficas. Si algún valor sale mal, corrígelo con “Editar última” en Gráficas de avance.</div>
                     <label
@@ -1500,7 +1508,7 @@ export default function Pacientes({ onRegisterExitGuard, resetToList }) {
                   </div>
                 )}
 
-                {medMode === 'manual' && (
+                {(!INBODY_ON || medMode === 'manual') && (
                   <div>
                     <div style={S.note}>Captura pliegues (mm) y perímetros (cm). Se guardan con su fecha y alimentan las gráficas de seguimiento.</div>
                     <div style={{ maxWidth: 200, marginBottom: 6 }}>

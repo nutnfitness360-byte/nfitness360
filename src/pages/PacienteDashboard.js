@@ -8,6 +8,7 @@ import PerfilPaciente from '../components/PerfilPaciente';
 import Agenda from '../components/Agenda';
 import ContadorEquivalencias from '../components/ContadorEquivalencias';
 import Somatocarta from '../components/Somatocarta';
+import { puede, creditoAretia } from '../utils/plan';
 import { apegoPorPeriodo } from '../utils/apego';
 import { buildRecomendacionesHTML } from '../report/recomendacionesHTML';
 import { cargarPerfilPdf } from '../utils/multiTenant';
@@ -73,11 +74,12 @@ function AnimEj({ imgs, size, fill }) {
 
 // Módulo de facturación (CFDI) en modo prueba: se OCULTA por completo salvo que la
 // instancia lo habilite con REACT_APP_FACTURACION=true. Así los clientes no lo ven.
-const FACTURACION_ON = String(process.env.REACT_APP_FACTURACION || '').toLowerCase() === 'true';
+const FACTURACION_ON = puede('cfdi');
 // Rutina de entrenamiento: oculta salvo que la instancia la habilite con REACT_APP_RUTINA_IA=true.
 const RUTINA_ON = String(process.env.REACT_APP_RUTINA_IA || '').toLowerCase() === 'true';
 // Biblioteca de suplementos con imagen (solo instancias que la activan, ej. Majo Luna).
 const SUPLE_BIBLIOTECA = String(process.env.REACT_APP_SUPLE_BIBLIOTECA || '').toLowerCase() === 'true';
+const COBROS_ON = puede('cobros');
 const _esUrlSup = (s) => /^https?:\/\//i.test((s || '').toString().trim());
 
 /* ===== mini gráfica de línea (SVG, idéntica a la del expediente) ===== */
@@ -1286,7 +1288,7 @@ export default function PacienteDashboard() {
         {tab === 'agendar' && (
           <>
             <Agenda isNutri={false} reagendarDe={reagendando} onReagendado={() => { setReagendando(null); setTab('inicio'); }} onSolicitarCancelar={(c) => setModalCita(c)} />
-            {paquetesCfg.length > 0 && (
+            {COBROS_ON && paquetesCfg.length > 0 && (
               <div className="card">
                 <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.6px', textTransform: 'uppercase', color: 'var(--gold)', marginBottom: 4 }}>Recordatorio</div>
                 <div className="card-title">Aprovecha un paquete de consultas</div>
@@ -1580,6 +1582,9 @@ export default function PacienteDashboard() {
 
         {tab === 'facturacion' && factOn && (
           <FacturacionView email={user.email} citas={citas} creditos={creditos} />
+        )}
+        {creditoAretia() && (
+          <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--stone)', margin: '26px 0 10px', opacity: 0.85 }}>con tecnología de <b>Aretia</b></div>
         )}
       </div>
 

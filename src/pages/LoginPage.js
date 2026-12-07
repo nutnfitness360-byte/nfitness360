@@ -8,6 +8,7 @@ import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { NUTRI_EMAIL, useAuth } from '../context/AuthContext';
 import { useBranding } from '../context/BrandingContext';
 import { LOGO_NUTRIALEGO_BLANCO } from '../report/logoNutriAleGo';
+import { creditoAretia } from '../utils/plan';
 
 // Detecta si la app se abrió DENTRO de otra app (WhatsApp, Instagram, Facebook,
 // Messenger, etc.), es decir, un "navegador incrustado". Google bloquea el inicio
@@ -483,6 +484,9 @@ export default function LoginPage() {
           )}
         </div>
       </div>
+      {creditoAretia() && (
+        <div style={{ textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.75)', padding: '10px 0 14px' }}>con tecnología de <b>Aretia</b></div>
+      )}
     </div>
   );
 }

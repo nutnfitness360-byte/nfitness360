@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { MULTI_NUTRI, slugDeNombre, linkNutri, selloDueno, filtroDueno } from '../utils/multiTenant';
 import { PAQUETES_DEFAULT, FAMILIAS } from '../utils/creditos';
 import { CFDI_DEFAULT, CLAVES_UNIDAD, OPCIONES_IVA, REGIMENES_FISCALES } from '../data/catalogosCFDI';
+import { puede } from '../utils/plan';
 
 // Bloqueo de marca por instancia (definido aquí para no depender de otro archivo):
 // si REACT_APP_BRANDING_LOCKED === 'true', no se muestra el editor de colores.
@@ -17,10 +18,11 @@ const BRANDING_LOCKED = String(process.env.REACT_APP_BRANDING_LOCKED || '').toLo
 
 // Facturación (CFDI) en modo prueba: la tarjeta de config se OCULTA salvo que la
 // instancia la habilite con REACT_APP_FACTURACION=true.
-const FACTURACION_ON = String(process.env.REACT_APP_FACTURACION || '').toLowerCase() === 'true';
+const FACTURACION_ON = puede('cfdi');
 
 // Biblioteca de suplementos con imagen (solo instancias que la activan, ej. Majo Luna).
 const SUPLE_BIBLIOTECA = String(process.env.REACT_APP_SUPLE_BIBLIOTECA || '').toLowerCase() === 'true';
+const COBROS_ON = puede('cobros');
 
 // Broker de pagos (MercadoPago) — conexión OAuth self-service. Por ahora solo Fitmeal
 // usa el broker (Natalia/Aretia cobran por Stripe). Una sola terminal para todo Fitmeal.
@@ -771,6 +773,7 @@ export default function Configuracion() {
         </div>
         {precioMsg ? <span style={{ fontSize: 12.5, color: 'var(--stone)', display: 'block', marginTop: 10 }}>{precioMsg}</span> : null}
       </div>
+      {COBROS_ON && (
       <div className="card" style={{ maxWidth: 760 }}>
         <div className="card-title">Paquetes de consultas</div>
         <p style={{ fontSize: 12.5, color: 'var(--stone)', marginTop: -4, marginBottom: 14 }}>
@@ -842,6 +845,7 @@ export default function Configuracion() {
         </div>
         {pkgMsg ? <span style={{ fontSize: 12.5, color: 'var(--stone)', display: 'block', marginTop: 10 }}>{pkgMsg}</span> : null}
       </div>
+      )}
       </Seccion>
 
       {((ES_FITMEAL && esAdmin) || factOn) && (

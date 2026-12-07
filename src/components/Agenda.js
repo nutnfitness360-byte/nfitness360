@@ -4,9 +4,11 @@ import { collection, query, onSnapshot, addDoc, updateDoc, doc, getDoc, Timestam
 import { useAuth } from '../context/AuthContext';
 import { MULTI_NUTRI, filtroDueno, selloDueno, cargarNutriologos, correoDeSlug, slugNutriURL } from '../utils/multiTenant';
 import { familiaDeServicio, saldoDisponible } from '../utils/creditos';
+import { puede } from '../utils/plan';
 
 const MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 const DIAS = ['Do','Lu','Ma','Mi','Ju','Vi','Sa'];
+const SIN_CONFIRM_CORREO = !puede('confirmacionCorreo');
 
 // Tipos de consulta (definen la duración de la cita)
 export const SERVICIOS_DEFAULT = [
@@ -451,6 +453,7 @@ export default function Agenda({ isNutri, reagendarDe = null, onReagendado, onSo
             method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({
               action: 'crearCita',
+              sinCorreoConfirmacion: SIN_CONFIRM_CORREO,
               marca: (process.env.REACT_APP_MARCA_NOMBRE || '') + '|' + ((typeof window !== 'undefined' && window.location && window.location.hostname) || ''),
               paciente: pacienteNombre,
               correo: correo,
