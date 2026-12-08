@@ -241,6 +241,8 @@ var TEL_WA      = "55 4828 0417";
 var CORREO_CONT = "nutnfitness360@gmail.com";
 var REDES       = "@nfitness360 · @nf360store";
 var REAGENDA_MAX = 3;
+// Recordatorio automático de citas (correo 72 h antes). En Esencial se apaga (false).
+var RECORDATORIOS_ON = true;
 // Logo del encabezado del correo (PNG dorado, fondo transparente).
 // Súbelo a tu repo en: public/logo-email.png  (queda en esta URL pública)
 var LOGO_URL = "https://raw.githubusercontent.com/nutnfitness360-byte/nfitness360/main/public/logo-email.png";
@@ -466,6 +468,7 @@ function fechaLarga_(fecha) {
  *  Para activarlo: ejecuta una vez la función  instalarTriggerRecordatorios()
  * ===================================================================== */
 function instalarTriggerRecordatorios() {
+  if (!RECORDATORIOS_ON) return "Recordatorios desactivados en este plan: no se instaló ningún disparador.";
   // Elimina triggers previos de esta función para no duplicar
   var triggers = ScriptApp.getProjectTriggers();
   for (var i = 0; i < triggers.length; i++) {
@@ -479,7 +482,20 @@ function instalarTriggerRecordatorios() {
   return "Trigger de recordatorios instalado (diario ~8:00 a.m.).";
 }
 
+// ---- Apaga el disparador de recordatorios (úsalo si ya estaba instalado) ----
+function desinstalarTriggerRecordatorios() {
+  var triggers = ScriptApp.getProjectTriggers();
+  var n = 0;
+  for (var i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === "enviarRecordatorios_") {
+      ScriptApp.deleteTrigger(triggers[i]); n++;
+    }
+  }
+  return "Disparadores de recordatorio eliminados: " + n;
+}
+
 function enviarRecordatorios_() {
+  if (!RECORDATORIOS_ON) { Logger.log("Recordatorios desactivados por plan."); return 0; }
   // Día objetivo = hoy + 3 días (en la zona horaria del consultorio)
   var ahora = new Date();
   var objetivo = new Date(ahora.getTime() + 3 * 24 * 60 * 60 * 1000);

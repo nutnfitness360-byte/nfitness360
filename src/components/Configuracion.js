@@ -107,8 +107,7 @@ export default function Configuracion() {
   const { esAdmin, user, nutriDueno } = useAuth();
   // Facturación visible también para la cuenta de pruebas (para demos/presentación),
   // sin encenderla para los clientes reales de ninguna instancia.
-  const correoFacturaPrueba = ['pruebasistnut@gmail.com', 'contacto@aretia.mx'].includes(String((user && user.email) || '').toLowerCase());
-  const factOn = FACTURACION_ON || correoFacturaPrueba;
+  const factOn = FACTURACION_ON;
   const [colorsLocal, setColorsLocal] = useState(colors);
 
   // --- Biblioteca de suplementos con imagen (solo si la instancia la activa) ---

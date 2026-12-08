@@ -2,6 +2,7 @@ import { LOGO_ARETIA } from "./logoAretia";
 import { LOGO_FITMEAL, LOGO_FITMEAL_BLANCO } from "./logoFitmeal";
 import { LOGO_NUTRIALEGO, LOGO_NUTRIALEGO_BLANCO } from "./logoNutriAleGo";
 import { LOGO_INSTANCIA, LOGO_INSTANCIA_CLARO } from "./logoInstancia.gen";
+import { creditoAretia } from '../utils/plan';
 /* ============================================================
    NFITNESS 360 — Generador del reporte horizontal (HTML)
    Se envía al Apps Script, que lo convierte a PDF y lo sube a
@@ -190,7 +191,7 @@ export function buildReportHTML({ nombre, objetivo, plan, tiempos, incluirMenus 
   const _logo = (perfil && perfil.logo) || LOGO;
   const _nombre = (perfil && perfil.nombre) || NUTRI_NOMBRE;
   const _linea2 = (perfil && perfil.linea2) || NUTRI_LINEA2;
-  const cornerBlock = `<div class="corner"><img src="${_logo}"/><div class="signature">${_nombre}<br/>${_linea2}</div></div>`;
+  const cornerBlock = `<div class="corner"><img src="${_logo}"/><div class="signature">${_nombre}<br/>${_linea2}</div></div>${creditoAretia() ? '<div class="aretiacred">con tecnología de <b>Aretia</b></div>' : ''}`;
   plan = plan || {};
   tiempos = Array.isArray(tiempos) ? tiempos : [];
   const planEq = Array.isArray(plan.eq) ? plan.eq.map(num) : Array(18).fill(0);
@@ -297,6 +298,8 @@ ${FONT_CSS}
 .corner{position:absolute;right:14mm;bottom:7mm;display:flex;align-items:center;gap:8px;}
 .corner img{height:18px;display:block;}
 .corner .signature{font-size:7.5px;line-height:1.35;color:${SOFT};text-align:right;white-space:nowrap;}
+.aretiacred{position:absolute;left:0;right:0;bottom:7mm;text-align:center;font-size:8px;letter-spacing:.3px;color:${SOFT};}
+.aretiacred b{color:${TAUPE};font-weight:700;}
 .cover{display:flex;flex-direction:column;align-items:center;justify-content:center;}
 .cdate{position:absolute;top:34mm;font-size:15px;letter-spacing:6px;color:${SOFT};}
 .clogo{height:118px;} .cname{position:absolute;bottom:40mm;font-size:20px;letter-spacing:8px;color:${SOFT};}

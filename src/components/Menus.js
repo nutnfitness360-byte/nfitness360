@@ -5,8 +5,11 @@ import { buildReportHTML, generarPorcionesTexto, esPorciones } from '../report/r
 import { cargarPerfilPdf } from '../utils/multiTenant';
 import { matchFotoKey, buscarFotos, fotoUrl, fotosDataMap, setBancoCustom, keysDeNombre, slugPlatillo } from '../utils/matchFoto';
 import HistoriaClinica from './HistoriaClinica';
-import { puede } from '../utils/plan';
+import { puede, iaMenusLimite } from '../utils/plan';
 const IA_MENUS_ON = puede('iaMenus');
+const IA_LIMITE = iaMenusLimite();
+const IA_ILIMITADA = !Number.isFinite(IA_LIMITE);
+function mesActualIA() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 import { gridKeyDown } from '../utils/gridNav';
 
 /* ============================================================
@@ -367,6 +370,32 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
   const [showSeg, setShowSeg] = useState(false);   // modal "Aplicar cambios de seguimiento"
   const [segNota, setSegNota] = useState('');
   const [segBusy, setSegBusy] = useState(false);
+  // Cupo mensual de IA de menús (plan Esencial). iaUso = { mes:'YYYY-MM', usados:N }.
+  const iaUsadaRef = useRef(false);
+  const [iaUso, setIaUso] = useState(null);
+  useEffect(() => {
+    if (IA_ILIMITADA || !IA_MENUS_ON) return;
+    let cancel = false;
+    (async () => {
+      try {
+        const snap = await getDoc(doc(db, 'config', 'dashboard'));
+        if (cancel || !snap.exists()) return;
+        const im = (snap.data() || {}).iaMenus;
+        if (im && typeof im === 'object') setIaUso({ mes: im.mes || '', usados: num(im.usados) || 0 });
+      } catch (_) { /* si no se puede leer, se asume 0 usados este mes */ }
+    })();
+    return () => { cancel = true; };
+  }, []);
+  const consumirIaSiCorresponde = async () => {
+    if (!iaUsadaRef.current) return;
+    iaUsadaRef.current = false;
+    if (!IA_MENUS_ON || IA_ILIMITADA) return;
+    const mes = mesActualIA();
+    const base = (iaUso && iaUso.mes === mes) ? (num(iaUso.usados) || 0) : 0;
+    const nuevo = { mes, usados: base + 1 };
+    setIaUso(nuevo);
+    try { await setDoc(doc(db, 'config', 'dashboard'), { iaMenus: nuevo }, { merge: true }); } catch (_) { /* contador best-effort */ }
+  };
 
   // Ventana de configuración: aparece al abrir menús cuando aún no hay configuración guardada.
   const [showCfg, setShowCfg] = useState(!savedMenus);
@@ -651,6 +680,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
         });
         return next;
       });
+      iaUsadaRef.current = true;
       setStatus('nuevo');
       setRep('Menús generados por IA. Revísalos y edítalos antes de guardar.');
     } catch (e) {
@@ -692,6 +722,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
         });
         return next;
       });
+      iaUsadaRef.current = true;
       setStatus('nuevo');
       setShowSeg(false);
       setRep('Cambios de seguimiento aplicados. Revisa y edita los platillos antes de guardar como versión nueva.');
@@ -728,6 +759,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
       // aplica: se re-empareja siempre por el nuevo nombre (sin importar fotoAuto).
       patchOp.fotoKey = matchFotoKey(patchOp.nombre); patchOp.fotoAuto = true;
       setOpcion(idx, oi, patchOp);
+      iaUsadaRef.current = true;
       setRep('Opción ' + (oi + 1) + ' de ' + t.nombre + ' regenerada. Revísala antes de guardar.');
     } catch (e) {
       setRep('No se pudo generar la opción: ' + e.message);
@@ -802,6 +834,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
       setStatus('error'); setRep('No se pudo guardar el borrador: ' + e.message);
       return false;
     }
+    await consumirIaSiCorresponde();
     // Las imágenes van en un documento aparte; si fallan (p. ej. reglas de Firestore), NO se pierde el texto.
     try {
       await guardarFotos();
@@ -823,6 +856,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
     } catch (e) {
       setStatus('error'); setRep('No se pudieron guardar los menús: ' + e.message); return;
     }
+    await consumirIaSiCorresponde();
     // Las imágenes van en un documento aparte y no son críticas para el reporte; si fallan, seguimos.
     try { await guardarFotos(); } catch (_) { /* faltan reglas de Firestore para "menuFotos"; el texto y el PDF continúan */ }
     setStatus('guardado');
@@ -907,6 +941,9 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
   const S = styles;
   // Mostrar la ventana de carga mientras la IA trabaja o se guarda el plan (incluida la tabla de equivalencias).
   const cargando = iaBusy || listaBusy || status === 'guardando';
+  const _usadosMesIA = (iaUso && iaUso.mes === mesActualIA()) ? (num(iaUso.usados) || 0) : 0;
+  const iaRestantes = IA_ILIMITADA ? Infinity : Math.max(0, IA_LIMITE - _usadosMesIA);
+  const iaDisponible = IA_MENUS_ON && (IA_ILIMITADA || iaRestantes > 0);
   const cargaTexto = (rep && rep.trim()) ? rep : 'Trabajando…';
   // Cronómetro + mensajes escalonados: mientras trabaja, cuenta los segundos y va
   // cambiando el texto para que se vea que sigue activo (y no colgado).
@@ -1108,13 +1145,20 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
         <button style={S.toolBtn} onClick={() => setVerNotas(true)} title="Consultar las notas de seguimiento sin salir">Ver notas de seguimiento</button>
         <button style={S.toolBtn} onClick={() => setShowCfg(true)}>Reconfigurar</button>
         <button style={S.toolBtn} onClick={redistribuir}>Redistribuir equivalentes</button>
-        {IA_MENUS_ON && (<button style={{ ...S.toolBtn, ...S.iaBtn }} onClick={generarIA} disabled={iaBusy}>{iaBusy ? 'Generando…' : 'Generar todos con IA ✦'}</button>)}
-        {IA_MENUS_ON && (<button style={S.toolBtn} onClick={generarListaSuper} disabled={listaBusy}>{listaBusy ? 'Generando…' : 'Lista del súper'}</button>)}
-        {IA_MENUS_ON && (<button style={S.toolBtn} onClick={() => { setSegNota(ultimaNota ? (ultimaNota.texto || '') : ''); setShowSeg(true); }} disabled={iaBusy || segBusy}>Aplicar cambios de seguimiento ✦</button>)}
+        {iaDisponible && (<button style={{ ...S.toolBtn, ...S.iaBtn }} onClick={generarIA} disabled={iaBusy}>{iaBusy ? 'Generando…' : 'Generar todos con IA ✦'}</button>)}
+        {iaDisponible && (<button style={S.toolBtn} onClick={generarListaSuper} disabled={listaBusy}>{listaBusy ? 'Generando…' : 'Lista del súper'}</button>)}
+        {iaDisponible && (<button style={S.toolBtn} onClick={() => { setSegNota(ultimaNota ? (ultimaNota.texto || '') : ''); setShowSeg(true); }} disabled={iaBusy || segBusy}>Aplicar cambios de seguimiento ✦</button>)}
       </div>
-      <div style={S.iaNote}>Puedes generar todos los menús de golpe, o regenerar <b>una sola opción</b> con el botón <b>IA ✦</b> de cada tarjeta — así arreglas las que no sirven sin tocar las que ya quedaron bien. La IA solo sugiere: <b>revisa y edita</b> antes de guardar.</div>
+      {IA_MENUS_ON && !IA_ILIMITADA && (
+        <div style={{ ...S.iaNote }}>
+          {iaRestantes > 0
+            ? <span>IA de menús: te quedan <b>{iaRestantes}</b> de {IA_LIMITE} generaciones este mes.</span>
+            : <span>Alcanzaste el límite de IA de menús de este mes ({IA_LIMITE}). Se repone el día 1 · puedes seguir armando los menús a mano.</span>}
+        </div>
+      )}
+      {iaDisponible && (<div style={S.iaNote}>Puedes generar todos los menús de golpe, o regenerar <b>una sola opción</b> con el botón <b>IA ✦</b> de cada tarjeta — así arreglas las que no sirven sin tocar las que ya quedaron bien. La IA solo sugiere: <b>revisa y edita</b> antes de guardar.</div>)}
 
-      <div style={{ margin: '12px 0 4px' }}>
+      {iaDisponible && (<div style={{ margin: '12px 0 4px' }}>
         <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--pine)', marginBottom: 5 }}>
           Consideraciones generales para la IA <span style={{ fontWeight: 500, color: 'var(--stone)' }}>(opcional · aplican a todo el plan)</span>
         </div>
@@ -1125,7 +1169,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
           style={{ width: '100%', boxSizing: 'border-box', border: '1px solid var(--line)', borderRadius: 10, padding: '10px 12px', fontSize: 13, fontFamily: 'var(--font)', color: 'var(--ink)', background: '#fff', minHeight: 54 }}
         />
         <div style={{ fontSize: 11.5, color: 'var(--stone)', marginTop: 4 }}>Se toma en cuenta al <b>generar todos con IA</b> y al <b>regenerar una opción</b>, además de las indicaciones de cada tiempo.</div>
-      </div>
+      </div>)}
 
       {verNotas && (
         <NotasSeguimiento notas={patient.bitacora} nombre={patient.nombre} onClose={() => setVerNotas(false)} closeBtnStyle={S.toolBtn} />
@@ -1260,7 +1304,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
                   <div key={oi} style={S.opt}>
                     <div style={S.optHead}>
                       <span style={S.optTag}>Opción {oi + 1}</span>
-                      {IA_MENUS_ON && (<div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      {iaDisponible && (<div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         <button style={S.optIaBtn}
                           onClick={() => ajustarGramajesOpcion(idx, oi)}
                           disabled={iaBusy || ajuBusy === (idx + ':' + oi) || opBusy === (idx + ':' + oi)}

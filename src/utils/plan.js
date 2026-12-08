@@ -78,6 +78,9 @@ function envBool(k) {
 // las instancias actuales no pierden nada.)
 const OVERRIDES = {
   cfdi: envBool('REACT_APP_FACTURACION'),
+  // En Esencial la IA de menús viene apagada; se enciende por instancia con REACT_APP_IA_MENUS=true
+  // (con cupo mensual, ver iaMenusLimite). En Avanzado/Premium ya está encendida por plan.
+  iaMenus: envBool('REACT_APP_IA_MENUS'),
   // REACT_APP_DEPORTIVO es "ON salvo que diga false":
   deportivo:
     (process.env.REACT_APP_DEPORTIVO == null || process.env.REACT_APP_DEPORTIVO === '')
@@ -102,4 +105,11 @@ export function limitePacientes() {
 
 export function creditoAretia() {
   return !!BASE.creditoAretia; // true solo en Esencial
+}
+
+// Cupo mensual de generaciones de IA de menús por plan (sin entrada = ilimitado).
+const IA_LIMITE = { esencial: 35 };
+export function iaMenusLimite() {
+  const v = IA_LIMITE[PLAN];
+  return (typeof v === 'number') ? v : Infinity;
 }
