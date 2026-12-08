@@ -299,8 +299,8 @@ ${FONT_CSS}
 .page.last{page-break-after:auto;}
 .page:last-child{page-break-after:auto;}
 .corner{position:absolute;right:14mm;bottom:7mm;display:flex;align-items:center;gap:8px;}
-.corner img{height:18px;display:block;}
-.corner .signature{font-size:7.5px;line-height:1.35;color:${SOFT};text-align:right;white-space:nowrap;}
+.corner img{height:26px;display:block;}
+.corner .signature{font-size:10.5px;line-height:1.35;color:${SOFT};text-align:right;white-space:nowrap;}
 .aretiacred{position:absolute;left:0;right:0;bottom:7mm;text-align:center;font-size:8px;letter-spacing:.3px;color:${SOFT};}
 .aretiacred b{color:${TAUPE};font-weight:700;}
 .cover{display:flex;flex-direction:column;align-items:center;justify-content:center;}
@@ -351,8 +351,8 @@ ${FONT_CSS}
 /* ===== Piel Aretia (solo esta instancia) ===== */
 .lead{display:flex;justify-content:space-between;align-items:center;gap:16px;background:${(ES_GENERICA && GEN) ? GEN.dark : ES_FITMEAL ? '#32363A' : ES_NUTRIALEGO ? '#263C2D' : '#1E3A5F'};color:#fff;padding:6mm 12mm;margin:-13mm -15mm 6mm;}
 .lead .leadbrand{display:flex;align-items:center;gap:12px;}
-.lead .leadlogo{height:42px;width:42px;display:block;flex-shrink:0;}
-.lead .leadlogo-img{height:40px;width:auto;max-width:260px;object-fit:contain;display:block;flex-shrink:0;}
+.lead .leadlogo{height:59px;width:59px;display:block;flex-shrink:0;}
+.lead .leadlogo-img{height:56px;width:auto;max-width:364px;object-fit:contain;display:block;flex-shrink:0;}
 .lead .leadname{font-size:24px;font-weight:800;letter-spacing:1px;line-height:1;}
 .lead .leadtag{font-size:8.5px;letter-spacing:3px;text-transform:uppercase;color:#9FB8D4;margin-top:4px;}
 .lead .leadmeta{text-align:right;}
