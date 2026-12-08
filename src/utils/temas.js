@@ -45,7 +45,38 @@ export const TEMAS = {
       '--hover-soft': '#e7eae8', '--muted-bg': '#eceeed',
     },
   },
+  olivoNat: {
+    nombre: 'Olivo', desc: 'Olivo oscuro con dorado champan (el actual).',
+    swatch: '#3B3F2E', swatch2: '#BBA06A',
+    vars: {
+      '--dark': '#3B3F2E', '--pine': '#2E3222', '--gold': '#BBA06A', '--cream': '#EDE4D3',
+      '--sage': '#9AA083', '--mint': '#F2EEE1', '--stone': '#857C66', '--card': '#FFFFFF',
+      '--border': '#E2D9C7', '--line': '#DDD4C1', '--line-soft': '#EAE3D4', '--ink': '#2F3024', '--danger': '#C0492E',
+      '--on-accent': '#2E2A1E', '--nav-accent': '#BBA06A', '--nav-active-bg': 'rgba(187,160,106,0.14)',
+      '--avatar-bg': 'rgba(187,160,106,0.18)', '--warn-bg': 'rgba(187,160,106,0.18)', '--warn-fg': '#6e5a33',
+      '--ok-bg': 'rgba(154,160,131,0.25)', '--ok-fg': '#2f3024', '--accent2-soft': 'rgba(154,160,131,0.22)',
+      '--hover-soft': '#e9e2d3', '--muted-bg': '#ece4d4',
+    },
+  },
+  negroNat: {
+    nombre: 'Negro', desc: 'Fondo negro elegante con dorado.',
+    swatch: '#141210', swatch2: '#C8AC6E',
+    vars: {
+      '--dark': '#141210', '--pine': '#0C0B0A', '--gold': '#C8AC6E', '--cream': '#EFE7DA',
+      '--sage': '#9AA083', '--mint': '#EFE7DA', '--stone': '#9A948A', '--card': '#FFFFFF',
+      '--border': '#E2DACB', '--line': '#E2DACB', '--line-soft': '#EDE6D9', '--ink': '#2B2824', '--danger': '#B0493A',
+      '--on-accent': '#1A1510', '--nav-accent': '#C8AC6E', '--nav-active-bg': 'rgba(200,172,110,0.16)',
+      '--avatar-bg': 'rgba(200,172,110,0.18)', '--warn-bg': 'rgba(200,172,110,0.18)', '--warn-fg': '#7a6433',
+      '--ok-bg': 'rgba(154,160,131,0.22)', '--ok-fg': '#2f3024', '--accent2-soft': 'rgba(200,172,110,0.18)',
+      '--hover-soft': '#efe7da', '--muted-bg': '#f1ebe0',
+    },
+  },
 };
+
+// Filtro por instancia: REACT_APP_TEMAS_KEYS = lista de temas a MOSTRAR en el selector
+// (coma-separada). Sin la variable, se muestran todos. Permite que cada instancia tenga su set.
+const _temasKeys = String(process.env.REACT_APP_TEMAS_KEYS || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+export const TEMAS_VISIBLES = (_temasKeys.length ? _temasKeys : ['bosque', 'claro', 'gris']).filter(function (k) { return !!TEMAS[k]; });
 
 export function aplicarTema(key) {
   try {

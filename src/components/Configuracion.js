@@ -5,7 +5,7 @@ import { db } from '../firebase/config';
 import { HORARIO_DEFAULT, MODALIDADES, franjasDe, SERVICIOS_DEFAULT } from './Agenda';
 import { useBranding, DEFAULT_COLORS, aplicarColores } from '../context/BrandingContext';
 import { useTheme, ES_FITMEAL } from '../context/ThemeContext';
-import { TEMAS_ON, TEMAS, aplicarTema } from '../utils/temas';
+import { TEMAS_ON, TEMAS, TEMAS_VISIBLES, aplicarTema } from '../utils/temas';
 import { useAuth } from '../context/AuthContext';
 import { MULTI_NUTRI, slugDeNombre, linkNutri, selloDueno, filtroDueno } from '../utils/multiTenant';
 import { PAQUETES_DEFAULT, FAMILIAS } from '../utils/creditos';
@@ -525,7 +525,7 @@ export default function Configuracion() {
             Elige la paleta de colores de todo el sistema (tu panel, el portal del paciente y la portada). Aplica para todos.
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px,1fr))', gap: 12 }}>
-            {Object.keys(TEMAS).map((k) => {
+            {TEMAS_VISIBLES.map((k) => {
               const t = TEMAS[k];
               const activo = (temaSistema || 'bosque') === k;
               return (
@@ -1122,6 +1122,7 @@ export default function Configuracion() {
       </Seccion>
       )}
 
+      {puede('seguimiento15') && (
       <Seccion titulo="Automatizaciones" n={1}>
       <div className="card" style={{ maxWidth: 760 }}>
         <div className="card-title">Reactivación de pacientes inactivos</div>
@@ -1147,6 +1148,7 @@ export default function Configuracion() {
         {reactMsg ? <span style={{ fontSize: 12.5, color: 'var(--stone)', display: 'block', marginTop: 10 }}>{reactMsg}</span> : null}
       </div>
       </Seccion>
+      )}
     </>
   );
 }
