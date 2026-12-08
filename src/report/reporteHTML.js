@@ -19,12 +19,15 @@ const _MARCA = (process.env.REACT_APP_MARCA || '').toLowerCase();
 const _HOST = (typeof window !== 'undefined' && window.location && window.location.hostname) || '';
 // Instancia GENÉRICA (nueva, SIN código): paleta desde REACT_APP_BRAND_COLORS y logo incrustado.
 // Ninguna instancia actual usa REACT_APP_MARCA='generica', así que esto NO afecta a Natalia/Aretia/Fitmeal/Nutri Ale Go.
-const ES_GENERICA = _MARCA === 'generica';
+const _MARCA_NOMBRE_L = (process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase();
 // OCULTAR macros/calorías en la IMPRESIÓN del plan (solo instancias con
 // REACT_APP_OCULTAR_MACROS_PLAN=true, p. ej. Majo). Las equivalencias NO se tocan.
 const OCULTAR_MACROS = String(process.env.REACT_APP_OCULTAR_MACROS_PLAN || '').toLowerCase() === 'true';
 function _gcols() { try { const r = process.env.REACT_APP_BRAND_COLORS; if (!r) return null; const c = JSON.parse(r); const g = k => String(c[k] || '').replace(/%23/g, '#'); return { dark: g('--dark') || '#263C2D', gold: g('--gold') || '#B08D57', cream: g('--cream') || '#F7F5EF', ink: g('--ink') || '#23301F', line: g('--line') || '#E3DDCE', stone: g('--stone') || '#6F7A66', mint: g('--mint') || g('--cream') || '#ECEFE7' }; } catch (e) { return null; } }
 const GEN = _gcols();
+// Genérica: MARCA='generica', O instancia white-label con sus propios BRAND_COLORS y nombre de marca
+// propio que NO es una marca con paleta hardcodeada (Aretia/Fitmeal/Nutri Ale Go). (p. ej. Nataly Mendoza.)
+const ES_GENERICA = (_MARCA === 'generica') || (!!GEN && !!_MARCA_NOMBRE_L && _MARCA_NOMBRE_L !== 'aretia' && _MARCA_NOMBRE_L !== 'fitmeal' && _MARCA_NOMBRE_L !== 'nutri ale go');
 const ES_ARETIA = !ES_GENERICA && (_MARCA ? (_MARCA !== 'natalia') : (_HOST.indexOf('sistemanutricio') !== -1 || _HOST.indexOf('aretia') !== -1));
 // Instancia Fitmeal: usa su logo OSCURO en los PDF (papel blanco). Se detecta por el nombre de marca.
 const ES_FITMEAL = (process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase() === 'fitmeal';
@@ -46,16 +49,16 @@ const TOTBG  = (ES_GENERICA && GEN) ? GEN.mint : ES_FITMEAL ? '#FBEFF6' : ES_NUT
 
 // Marca por instancia (por dominio): la instancia de venta (sistemanutricio…) es
 // Aretia; cualquier otra (Natalia) conserva su membrete y logo. (ES_ARETIA se define arriba.)
-export const LOGO = (ES_GENERICA && LOGO_INSTANCIA) ? LOGO_INSTANCIA : ES_FITMEAL ? LOGO_FITMEAL : ES_NUTRIALEGO ? LOGO_NUTRIALEGO : (ES_ARETIA ? LOGO_ARETIA : LOGO_NF);
+export const LOGO = ES_GENERICA ? LOGO_INSTANCIA : ES_FITMEAL ? LOGO_FITMEAL : ES_NUTRIALEGO ? LOGO_NUTRIALEGO : (ES_ARETIA ? LOGO_ARETIA : LOGO_NF);
 
 // Datos de membrete, mostrados en cada página del reporte.
-export const NUTRI_NOMBRE = process.env.REACT_APP_NUTRI_NOMBRE || (ES_ARETIA ? 'Aretia' : 'MSc. Natalia E. Flores Bonilla');
-export const NUTRI_CEDULA = process.env.REACT_APP_NUTRI_CEDULA || 'Céd. Prof. 12278012';
-export const NUTRI_CORREO = process.env.REACT_APP_NUTRI_CORREO || 'natalia.db@live.com';
+export const NUTRI_NOMBRE = process.env.REACT_APP_NUTRI_NOMBRE || (ES_GENERICA ? MARCA_NOMBRE : ES_ARETIA ? 'Aretia' : 'MSc. Natalia E. Flores Bonilla');
+export const NUTRI_CEDULA = process.env.REACT_APP_NUTRI_CEDULA || (ES_GENERICA ? '' : 'Céd. Prof. 12278012');
+export const NUTRI_CORREO = process.env.REACT_APP_NUTRI_CORREO || (ES_GENERICA ? '' : 'natalia.db@live.com');
 // Línea 2 de la firma. Si la instancia define su cédula, se usa "cédula · correo" (dato
 // legal obligatorio). Aretia sin cédula propia: la promesa de marca. Natalia: cédula + correo (idéntico a hoy).
 export const NUTRI_LINEA2 = process.env.REACT_APP_NUTRI_LINEA2
-  || ((ES_ARETIA && !process.env.REACT_APP_NUTRI_CEDULA) ? 'Del plan al resultado' : `${NUTRI_CEDULA} · ${NUTRI_CORREO}`);
+  || (((ES_ARETIA || ES_GENERICA) && !process.env.REACT_APP_NUTRI_CEDULA) ? MARCA_TAG : `${NUTRI_CEDULA} · ${NUTRI_CORREO}`);
 // El bloque de firma/membrete ahora se arma POR LLAMADA dentro de buildReportHTML,
 // para soportar un `perfil` por nutriólogo (multi-inquilino). Sin perfil = datos de la instancia.
 
@@ -191,7 +194,7 @@ export function buildReportHTML({ nombre, objetivo, plan, tiempos, incluirMenus 
   const _logo = (perfil && perfil.logo) || LOGO;
   const _nombre = (perfil && perfil.nombre) || NUTRI_NOMBRE;
   const _linea2 = (perfil && perfil.linea2) || NUTRI_LINEA2;
-  const cornerBlock = `<div class="corner"><img src="${_logo}"/><div class="signature">${_nombre}<br/>${_linea2}</div></div>${creditoAretia() ? '<div class="aretiacred">con tecnología de <b>Aretia</b></div>' : ''}`;
+  const cornerBlock = `<div class="corner">${_logo ? `<img src="${_logo}"/>` : ''}<div class="signature">${_nombre}<br/>${_linea2}</div></div>${creditoAretia() ? '<div class="aretiacred">con tecnología de <b>Aretia</b></div>' : ''}`;
   plan = plan || {};
   tiempos = Array.isArray(tiempos) ? tiempos : [];
   const planEq = Array.isArray(plan.eq) ? plan.eq.map(num) : Array(18).fill(0);
@@ -217,8 +220,8 @@ export function buildReportHTML({ nombre, objetivo, plan, tiempos, incluirMenus 
 
   // Encabezado de cada página de menú. Aretia: membrete azul marino con el logo
   // y la promesa de marca. Natalia: el encabezado clásico (idéntico al de siempre).
-  const headerHTML = (ES_GENERICA && LOGO_INSTANCIA_CLARO)
-    ? `<div class="lead"><div class="leadbrand"><img class="leadlogo-img" src="${LOGO_INSTANCIA_CLARO}" alt="${esc(MARCA_NOMBRE)}"/></div><div class="leadmeta"><div class="leaddoc">Menú semanal</div><div class="leadsub">${esc(nombre || '')} · ${esc(fechaLarga())}</div><div class="leadkcal">${_objLine}</div></div></div>`
+  const headerHTML = ES_GENERICA
+    ? `<div class="lead"><div class="leadbrand">${LOGO_INSTANCIA_CLARO ? `<img class="leadlogo-img" src="${LOGO_INSTANCIA_CLARO}" alt="${esc(MARCA_NOMBRE)}"/>` : `<div class="leadtxt"><div class="leadname">${esc(MARCA_NOMBRE)}</div><div class="leadtag">${esc(MARCA_TAG)}</div></div>`}</div><div class="leadmeta"><div class="leaddoc">Menú semanal</div><div class="leadsub">${esc(nombre || '')} · ${esc(fechaLarga())}</div><div class="leadkcal">${_objLine}</div></div></div>`
     : ES_FITMEAL
     ? `<div class="lead"><div class="leadbrand"><img class="leadlogo-img" src="${LOGO_FITMEAL_BLANCO}" alt="Fitmeal"/></div><div class="leadmeta"><div class="leaddoc">Menú semanal</div><div class="leadsub">${esc(nombre || '')} · ${esc(fechaLarga())}</div><div class="leadkcal">${_objLine}</div></div></div>`
     : ES_NUTRIALEGO
@@ -365,7 +368,7 @@ ${FONT_CSS}
 .pcbox,.eqt{border-radius:9px;overflow:hidden;}
 .ptitle{color:${TAUPE};}` : ''}
 </style></head><body>
-<div class="page cover"><div class="cdate">${esc(fechaLarga())}</div><img class="clogo" src="${_logo}"/><div class="cname">${esc(nom)}</div>${cornerBlock}</div>
+<div class="page cover"><div class="cdate">${esc(fechaLarga())}</div>${_logo ? `<img class="clogo" src="${_logo}"/>` : `<div style="font-size:30px;font-weight:800;letter-spacing:1px;color:${TAUPE};margin:28px 0;">${esc(MARCA_NOMBRE)}</div>`}<div class="cname">${esc(nom)}</div>${cornerBlock}</div>
 ${incluirMenus ? menuPages.join('') : ''}
 ${incluirEquivalencias ? (eqPage + refPage) : ''}
 ${listaPages.join('')}
