@@ -487,7 +487,7 @@ export default function LoginPage() {
         </div>
       </div>
       {creditoAretia() && (
-        <div style={{ textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.75)', padding: '10px 0 14px' }}>con tecnología de <b>Aretia</b></div>
+        <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.72)', padding: '9px 0 12px', pointerEvents: 'none', zIndex: 5 }}>con tecnología de <b>Aretia</b></div>
       )}
     </div>
   );
