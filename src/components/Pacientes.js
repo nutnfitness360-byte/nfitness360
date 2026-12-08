@@ -24,6 +24,7 @@ const RUTINA_ON = String(process.env.REACT_APP_RUTINA_IA || '').toLowerCase() ==
 const DEPORTIVO_ON = puede('deportivo');
 const INBODY_ON = puede('inbody');
 const ISAK_ON = puede('isak');
+const BIO_ON = puede('bioquimica');
 
 /* ===== utilidades ===== */
 const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
@@ -1403,9 +1404,9 @@ export default function Pacientes({ onRegisterExitGuard, resetToList }) {
                                 ? <button style={{ ...S.openBtn, border: 'none', cursor: 'pointer' }} onClick={() => setEstudioAbierto(estudioAbierto === idx ? null : idx)}>
                                     {estudioAbierto === idx ? 'Ocultar' : 'Ver análisis'}
                                   </button>
-                                : <button style={{ ...S.openBtn, border: 'none', cursor: 'pointer', opacity: analizandoIdx === idx ? 0.6 : 1 }} onClick={() => analizarEstudio(idx)} disabled={analizandoIdx === idx}>
+                                : (BIO_ON ? <button style={{ ...S.openBtn, border: 'none', cursor: 'pointer', opacity: analizandoIdx === idx ? 0.6 : 1 }} onClick={() => analizarEstudio(idx)} disabled={analizandoIdx === idx}>
                                     {analizandoIdx === idx ? 'Analizando…' : 'Analizar'}
-                                  </button>}
+                                  </button> : null)}
                               {r.link && <a href={r.link} target="_blank" rel="noreferrer" style={S.openBtn}>Abrir</a>}
                               <button style={S.rm} onClick={() => removeEstudio(idx)} title="Quitar">×</button>
                             </div>
