@@ -370,6 +370,8 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
   const [showSeg, setShowSeg] = useState(false);   // modal "Aplicar cambios de seguimiento"
   const [segNota, setSegNota] = useState('');
   const [segBusy, setSegBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);   // mantiene el overlay durante la generación/subida del PDF
+  const [cierreOk, setCierreOk] = useState(false); // ventana de "ya está listo" al terminar el guardado
   // Cupo mensual de IA de menús (plan Esencial). iaUso = { mes:'YYYY-MM', usados:N }.
   const iaUsadaRef = useRef(false);
   const [iaUso, setIaUso] = useState(null);
@@ -849,7 +851,9 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
     setShowScope(false);
     const incluirMenus = scope !== 'equivalencias';
     const incluirEquivalencias = scope !== 'menus';
+    setPdfBusy(true); setCierreOk(false);
     setStatus('guardando'); setRep('Guardando menús…');
+    try {
     // 1) Guardar SIEMPRE los menús primero (un fallo del PDF no debe hacer perder el trabajo).
     try {
       await updateDoc(doc(db, 'pacientes', patient.id), { 'plan.menus': { tiempos: tiemposSinFoto(), nOpciones } });
@@ -932,6 +936,9 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
     } catch (e) {
       setRep('Menús guardados ✓, pero falló el PDF: ' + e.message);
     }
+    } finally {
+      setPdfBusy(false); setCierreOk(true);
+    }
   };
 
   // balance: suma por grupo de todos los tiempos vs total del plan (con decimales)
@@ -940,7 +947,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
 
   const S = styles;
   // Mostrar la ventana de carga mientras la IA trabaja o se guarda el plan (incluida la tabla de equivalencias).
-  const cargando = iaBusy || listaBusy || status === 'guardando';
+  const cargando = iaBusy || listaBusy || status === 'guardando' || pdfBusy;
   const _usadosMesIA = (iaUso && iaUso.mes === mesActualIA()) ? (num(iaUso.usados) || 0) : 0;
   const iaRestantes = IA_ILIMITADA ? Infinity : Math.max(0, IA_LIMITE - _usadosMesIA);
   const iaDisponible = IA_MENUS_ON && (IA_ILIMITADA || iaRestantes > 0);
@@ -975,14 +982,24 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
     <div style={S.root}>
       <style>{css}</style>
 
-      {cargando && (
+      {(cargando || cierreOk) && (
         <div style={S.cargaOverlay}>
           <div style={S.cargaCard}>
-            <div style={S.cargaSpin} />
-            <div style={S.cargaMsg}>{cargaTexto}</div>
-            <div style={S.cargaBarTrack}><div style={S.cargaBarFill} /></div>
-            <div style={S.cargaSub}>{cargaFase} No cierres ni recargues la ventana.</div>
-            <div style={S.cargaTimer}>Tiempo transcurrido: {mmss(cargaSeg)}</div>
+            {cierreOk ? (
+              <>
+                <div style={{ fontSize: 42, lineHeight: 1, marginBottom: 10, color: /✓/.test(cargaTexto) ? 'var(--gold)' : '#C0492E' }}>{/✓/.test(cargaTexto) ? '✓' : '!'}</div>
+                <div style={S.cargaMsg}>{cargaTexto}</div>
+                <button onClick={() => setCierreOk(false)} style={{ marginTop: 16, background: 'var(--gold)', color: '#fff', border: 'none', borderRadius: 10, padding: '10px 28px', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>Listo</button>
+              </>
+            ) : (
+              <>
+                <div style={S.cargaSpin} />
+                <div style={S.cargaMsg}>{cargaTexto}</div>
+                <div style={S.cargaBarTrack}><div style={S.cargaBarFill} /></div>
+                <div style={S.cargaSub}>{cargaFase} No cierres ni recargues la ventana.</div>
+                <div style={S.cargaTimer}>Tiempo transcurrido: {mmss(cargaSeg)}</div>
+              </>
+            )}
           </div>
         </div>
       )}
