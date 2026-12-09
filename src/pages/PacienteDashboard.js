@@ -80,6 +80,7 @@ const RUTINA_ON = String(process.env.REACT_APP_RUTINA_IA || '').toLowerCase() ==
 // Biblioteca de suplementos con imagen (solo instancias que la activan, ej. Majo Luna).
 const SUPLE_BIBLIOTECA = String(process.env.REACT_APP_SUPLE_BIBLIOTECA || '').toLowerCase() === 'true';
 const COBROS_ON = puede('cobros');
+const DEPORTIVO_ON = puede('deportivo');
 const _esUrlSup = (s) => /^https?:\/\//i.test((s || '').toString().trim());
 
 /* ===== mini gráfica de línea (SVG, idéntica a la del expediente) ===== */
@@ -585,7 +586,7 @@ export default function PacienteDashboard() {
     if (!p.url) { setVisorMsg('No se pudo abrir el documento. Inténtalo de nuevo o avisa a tu nutrióloga.'); return; }
     setVisor({ url: p.url, nombre: nombre || 'Documento' });
   };
-  const [secAbierta, setSecAbierta] = useState({ plan: true, isak: false, inbody: false, estudios: false });
+  const [secAbierta, setSecAbierta] = useState({ plan: true, deportivo: false, isak: false, inbody: false, estudios: false });
   const toggleSec = (id) => setSecAbierta(s => ({ ...s, [id]: !s[id] }));
   const [estudioBusy, setEstudioBusy] = useState(false);
   const [estudioMsg, setEstudioMsg] = useState('');
@@ -1385,6 +1386,13 @@ export default function PacienteDashboard() {
                 </div>
               )}
             </div>
+
+            {DEPORTIVO_ON && (
+              <div style={{ marginBottom: 12 }}>
+                {secHeader('deportivo', 'Mi plan deportivo')}
+                {secAbierta.deportivo && <div style={{ marginTop: 14 }}>{listaArchivos(expediente && expediente.planesDeportivos, 'Tu plan deportivo estará disponible aquí en cuanto tu nutrióloga lo genere.', 'Plan deportivo')}</div>}
+              </div>
+            )}
 
             <div style={{ marginBottom: 12 }}>
               {secHeader('isak', 'Reportes ISAK')}

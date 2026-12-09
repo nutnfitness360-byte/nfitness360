@@ -141,45 +141,127 @@ function gapCell_(a, b, freq, cant) {
   return `<td class="gapcell"><div class="arrowbig">&rsaquo;</div></td>`;
 }
 
-// ---------------- Página de DISTANCIA ----------------
+// --- Línea de tiempo tipo riel (todo en tablas: seguro para el convertidor de Google HTML->PDF) ---
+// Celda de círculo: todos al mismo nivel, con un tallo corto que baja al riel.
+function circCeldaTL(e, esMeta) {
+  const sub = (!esMeta && e.puntoSub) ? `<span class="csmall">${esc(e.puntoSub)}</span>` : '';
+  const oneCls = (esMeta || !e.puntoSub) ? ' one' : '';
+  const circle = esMeta
+    ? `<div class="metawrap">${banderaCuadros()}<div class="circle meta one"><span class="cbig">${esc(e.punto || 'Meta')}</span></div></div>`
+    : `<div class="circle${oneCls}"><span class="cbig">${esc(e.punto || '')}</span>${sub}</div>`;
+  return `<td class="tlc">${circle}<div class="stem"></div></td>`;
+}
+// Foto + textos de la estación (debajo del riel, unidos por la flecha).
+function stTextTL(e) {
+  const img = e.img ? `<img src="${esc(e.img)}" class="prod"/>` : '';
+  const chip = e.suplemento ? `<span class="schip">${esc(e.suplemento)}</span>` : '';
+  const cant = e.cantidad ? esc(e.cantidad) : '';
+  const caf = e.cafeina === 'Sí' ? `<div class="cafline"><span class="caf">Cafeína</span></div>` : '';
+  const parts = [
+    img,
+    e.hidratacion ? `<div class="hyd">${esc(e.hidratacion)}</div>` : '',
+    (chip || cant) ? `<div class="supl">${chip}${cant}</div>` : '',
+    caf,
+    e.notas ? `<div class="enota">${esc(e.notas)}</div>` : '',
+  ].join('');
+  return parts ? `<div class="sttext">${parts}</div>` : '';
+}
+// Gotas de hidratación entre dos estaciones (forma de gota = triángulo + círculo, sin transform).
+function dropGapTL(a, b, freq, cant) {
+  const t1 = estMin_(a), t2 = estMin_(b);
+  if (freq > 0 && t1 != null && t2 != null && t2 > t1) {
+    const items = [];
+    for (let k = Math.floor(t1 / freq) + 1; k * freq < t2; k++) {
+      const tm = k * freq;
+      items.push(`<td class="dk"><div class="dtt">${fmtHM_(tm)}</div><div class="drop"><div class="droptip"></div><div class="dropball"></div></div>${cant ? `<div class="dvv">${cant}</div>` : ''}</td>`);
+    }
+    if (items.length) return `<td class="tlg"><table class="dks"><tr>${items.join('')}</tr></table></td>`;
+  }
+  return `<td class="tlg"></td>`;
+}
+
+// ---------------- Página de DISTANCIA (dashboard) ----------------
 function paginaDistancia(comp, p, perfil) {
   const ests = Array.isArray(p.estaciones) ? p.estaciones : [];
   const _freq = parseInt(p.hidFreq, 10);
   const _cant = p.hidCantidad ? esc(p.hidCantidad) : '';
-  const cols = [];
+  const circRow = [], arrRow = [], txtRow = [];
   ests.forEach((e, i) => {
     const esMeta = i === ests.length - 1;
-    cols.push(estacionCell(e, esMeta));
-    if (i < ests.length - 1) cols.push(gapCell_(e, ests[i + 1], _freq, _cant));
+    circRow.push(circCeldaTL(e, esMeta));
+    const txt = stTextTL(e);
+    arrRow.push(`<td class="tlc">${txt ? '<div class="darr">&#9660;</div>' : ''}</td>`);
+    txtRow.push(`<td class="tlc">${txt}</td>`);
+    if (i < ests.length - 1) {
+      circRow.push(dropGapTL(e, ests[i + 1], _freq, _cant));
+      arrRow.push('<td class="tlg"></td>');
+      txtRow.push('<td class="tlg"></td>');
+    }
   });
+  const nCols = circRow.length;
 
-  const panelCena = p.cenaPrevia
-    ? `<div class="ipanel"><span class="ihead">CENA PREVIA <span class="tag">PM</span></span>${esc(p.cenaPrevia)}${p.electrolitos ? ' · electrolitos' : ''}</div>`
-    : '';
-  const antes = p.preWorkout ? esc(p.preWorkout) : '';
-  const panelAntes = antes
-    ? `<div class="ipanel"><span class="ihead">ANTES DE LA DISTANCIA <span class="tag">AM</span></span>${antes}</div>`
-    : '';
-  // Hidratacion en su propio recuadro: frecuencia + cantidad + producto (compat con el campo viejo).
-  const hidResumen = [p.hidFreq ? ('Cada ' + esc(p.hidFreq) + ' min') : '', p.hidCantidad ? esc(p.hidCantidad) : ''].filter(Boolean).join(' · ');
-  const hidProd = p.hidProducto ? esc(p.hidProducto) : (p.hidratacion ? esc(p.hidratacion) : '');
-  const panelHid = (hidResumen || hidProd)
-    ? `<div class="ipanel hydbox"><span class="ihead">HIDRATACIÓN <span class="tag">EN RUTA</span></span>${hidResumen ? '<span class="hfreq">' + hidResumen + '</span>' : ''}${hidResumen && hidProd ? ' — ' : ''}${hidProd}</div>`
-    : '';
   const nadaNuevo = p.nadaNuevo ? `<span class="nada">NADA NUEVO</span>` : '';
-  const notas = p.notas ? `<div class="pnota"><b>Notas:</b> ${esc(p.notas)}</div>` : '';
-  const post = p.post ? `<div class="ppost"><b>Recuperación:</b> ${esc(p.post)}</div>` : '';
   const ejeTxt = p.eje === 'tiempo' ? 'por tiempo' : 'por kilómetros';
 
-  return `<div class="page">
-    <table class="dhead"><tr>
-      <td class="dtitle"><div class="dt1">DISTANCIA</div><div class="dt2">${esc(p.titulo || '')}</div><div class="deje">${ejeTxt} ${nadaNuevo}</div></td>
-      <td class="dpanels">${panelCena}${panelAntes}${panelHid}</td>
+  // Panel 1 — Objetivo de competición (como ya estaba: título + eje + modalidad/objetivo).
+  const objExtra = [comp.modalidad ? esc(comp.modalidad) : '', comp.objetivo ? esc(comp.objetivo) : ''].filter(Boolean).join(' · ');
+  const panelObj = `<div class="dpanel dobj">
+      <span class="phead">OBJETIVO DE COMPETICIÓN</span>
+      <div class="dt2">${esc(p.titulo || comp.nombre || '')}</div>
+      <div class="deje">${ejeTxt} ${nadaNuevo}</div>
+      ${objExtra ? `<div class="dobjx">${objExtra}</div>` : ''}
+    </div>`;
+
+  // Panel 2 — Cena previa.
+  const panelCena = `<div class="dpanel">
+      <span class="phead">CENA PREVIA <span class="tag">PM</span></span>
+      <div class="pbody">${p.cenaPrevia ? esc(p.cenaPrevia) + (p.electrolitos ? ' · electrolitos' : '') : '—'}</div>
+    </div>`;
+
+  // Panel 3 — Antes de la distancia.
+  const antes = [p.preWorkout ? esc(p.preWorkout) : '', p.bebida ? ('Bebida: ' + esc(p.bebida)) : ''].filter(Boolean).join(' · ');
+  const panelAntes = `<div class="dpanel">
+      <span class="phead">ANTES DE LA DISTANCIA <span class="tag">AM</span></span>
+      <div class="pbody">${antes || '—'}</div>
+    </div>`;
+
+  // Panel 4 — Hidratación dividida en antes / durante / después, con imagen en cada una.
+  const hRow = (lbl, txt, img) => `<tr><td class="hlbl">${lbl}</td><td class="himgc">${img ? `<img src="${esc(img)}" class="himg"/>` : ''}</td><td class="htx">${txt ? esc(txt) : '—'}</td></tr>`;
+  const tieneHid3 = p.hidrAntes || p.hidrDurante || p.hidrDespues || p.imgHidrAntes || p.imgHidrDurante || p.imgHidrDespues;
+  const hidViejo = [p.hidFreq ? ('Cada ' + esc(p.hidFreq) + ' min') : '', p.hidCantidad ? esc(p.hidCantidad) : '', p.hidProducto ? esc(p.hidProducto) : (p.hidratacion ? esc(p.hidratacion) : '')].filter(Boolean).join(' · ');
+  const panelHid = `<div class="dpanel dhid">
+      <span class="phead">HIDRATACIÓN</span>
+      ${tieneHid3
+      ? `<table class="htab">${hRow('ANTES', p.hidrAntes, p.imgHidrAntes)}${hRow('DURANTE', p.hidrDurante, p.imgHidrDurante)}${hRow('DESPUÉS', p.hidrDespues, p.imgHidrDespues)}</table>`
+      : `<div class="pbody">${hidViejo || '—'}</div>`}
+    </div>`;
+
+  // Las 3 R's (recuperación). Compat: si no hay 3R's usa el campo "post".
+  const tieneR = p.rehidratar || p.reponer || p.reparar;
+  const rCell = (n, t) => `<td class="rcell"><div class="rnum">${esc(n)}</div><div class="rbody">${t ? esc(t) : '—'}</div></td>`;
+  const bloque3R = tieneR
+    ? `<table class="tresr"><tr><td class="rtitle"><span>LAS</span><b>3 R's</b></td>${rCell('Rehidratar', p.rehidratar)}${rCell('Reponer', p.reponer)}${rCell('Reparar', p.reparar)}</tr></table>`
+    : (p.post ? `<div class="ppost"><b>Recuperación:</b> ${esc(p.post)}</div>` : '');
+
+  const notas = p.notas ? `<div class="pnota"><b>Notas:</b> ${esc(p.notas)}</div>` : '';
+
+  return `<div class="page dash">
+    <table class="toprow"><tr>
+      <td class="tc tc1">${panelObj}</td>
+      <td class="tc">${panelCena}</td>
+      <td class="tc">${panelAntes}</td>
+      <td class="tc tchid">${panelHid}</td>
     </tr></table>
 
-    <table class="timeline"><tr>${cols.join('')}</tr></table>
+    <table class="tl2">
+      <tr class="r-circ">${circRow.join('')}</tr>
+      <tr class="r-rail"><td colspan="${nCols}"></td></tr>
+      <tr class="r-arr">${arrRow.join('')}</tr>
+      <tr class="r-txt">${txtRow.join('')}</tr>
+    </table>
 
-    ${post}${notas}
+    ${bloque3R}
+    ${notas}
     ${cornerBlock(perfil)}
   </div>`;
 }
@@ -242,20 +324,23 @@ function paginaCarga(comp, p, perfil) {
 }
 
 // ---------------- Documento completo ----------------
-export function buildDeportivoHTML({ comp, paginas, perfil = null }) {
+export function buildDeportivoHTML({ comp, paginas, perfil = null, patientName = '' }) {
   comp = comp || {};
   paginas = Array.isArray(paginas) ? paginas : [];
 
-  // Portada breve
+  // Portada tipo dashboard: todo centrado, con el nombre del paciente al centro.
   const portada = `<div class="page cover">
-    <img src="${(perfil && perfil.logo) || LOGO}" class="covlogo"/>
-    <div class="covt">NUTRICIÓN DEPORTIVA</div>
-    <div class="covname">${esc(comp.nombre || '')}</div>
-    <table class="covmeta"><tr>
-      ${comp.modalidad ? `<td><span>Modalidad</span>${esc(comp.modalidad)}</td>` : ''}
-      ${comp.fecha ? `<td><span>Fecha</span>${fechaLarga(comp.fecha)}</td>` : ''}
-      ${comp.objetivo ? `<td><span>Objetivo</span>${esc(comp.objetivo)}</td>` : ''}
-    </tr></table>
+    <table class="covtbl"><tr><td>
+      <img src="${(perfil && perfil.logo) || LOGO}" class="covlogo"/>
+      <div class="covt">NUTRICIÓN DEPORTIVA</div>
+      ${patientName ? `<div class="covpac">${esc(patientName)}</div>` : ''}
+      ${comp.nombre ? `<div class="covname">${esc(comp.nombre)}</div>` : ''}
+      <table class="covmeta"><tr>
+        ${comp.modalidad ? `<td><span>Modalidad</span>${esc(comp.modalidad)}</td>` : ''}
+        ${comp.fecha ? `<td><span>Fecha</span>${fechaLarga(comp.fecha)}</td>` : ''}
+        ${comp.objetivo ? `<td><span>Objetivo</span>${esc(comp.objetivo)}</td>` : ''}
+      </tr></table>
+    </td></tr></table>
     ${cornerBlock(perfil)}
   </div>`;
 
@@ -270,29 +355,63 @@ body{font-family:'Montserrat','Helvetica Neue',Arial,sans-serif;color:${INK};-we
 .page{position:relative;width:297mm;height:209mm;background:${CREAM};padding:12mm 14mm 16mm;page-break-after:always;overflow:hidden;}
 .page:last-child{page-break-after:auto;}
 
-/* Portada */
+/* Portada tipo dashboard (todo centrado) */
 .cover{text-align:center;}
-.covlogo{width:120px;margin:14mm auto 6mm;display:block;}
-.covt{font-size:26px;font-weight:800;letter-spacing:3px;color:${INK};}
-.covname{font-size:20px;font-weight:600;color:${TAN};margin-top:6px;}
-.covmeta{margin:14mm auto 0;border-collapse:collapse;}
-.covmeta td{padding:0 18px;font-size:12px;color:${SOFT};text-align:center;border-left:1px solid ${LINE};}
+.covtbl{width:100%;height:178mm;border-collapse:collapse;}
+.covtbl td{vertical-align:middle;text-align:center;}
+.covlogo{width:116px;margin:0 auto 7mm;display:block;}
+.covt{font-size:15px;font-weight:800;letter-spacing:5px;color:${STONE};}
+.covpac{font-size:40px;font-weight:800;letter-spacing:0.5px;color:${INK};margin-top:8px;line-height:1.05;}
+.covname{font-size:19px;font-weight:600;color:${TAN};margin-top:8px;}
+.covmeta{margin:12mm auto 0;border-collapse:collapse;}
+.covmeta td{padding:0 20px;font-size:12px;color:${SOFT};text-align:center;border-left:1px solid ${LINE};}
 .covmeta td:first-child{border-left:none;}
 .covmeta span{display:block;font-size:9px;letter-spacing:1px;color:${STONE};font-weight:700;margin-bottom:3px;}
 
-/* Encabezado de distancia */
-.dhead{width:100%;border-collapse:collapse;}
-.dtitle{vertical-align:top;width:34%;}
-.dt1{font-size:26px;font-weight:800;letter-spacing:1px;line-height:1;color:${INK};}
-.dt2{font-size:26px;font-weight:800;color:${ACCENT};line-height:1.05;}
-.deje{font-size:10px;color:${STONE};margin-top:4px;}
+/* Fila superior de 4 paneles (dashboard) */
 .nada{display:inline-block;background:${TAN};color:#fff;font-size:9px;font-weight:800;letter-spacing:1px;padding:2px 8px;border-radius:8px;margin-left:6px;}
-.dpanels{vertical-align:top;}
-.ipanel{background:#fff;border:0.5px solid ${LINE};border-radius:8px;padding:8px 11px;font-size:10px;color:${SOFT};line-height:1.35;margin-bottom:7px;}
-.ihead{display:block;font-weight:800;color:${STONE};letter-spacing:0.5px;font-size:9px;margin-bottom:2px;}
 .tag{background:${TAN};color:#fff;border-radius:999px;padding:1px 7px;font-size:8px;font-weight:700;margin-left:4px;}
+.toprow{width:100%;border-collapse:separate;border-spacing:7px 0;table-layout:fixed;}
+.tc{vertical-align:top;width:23.5%;}
+.tc1{width:29.5%;}
+.tchid{width:24%;}
+.dpanel{background:#fff;border:0.5px solid ${LINE};border-radius:10px;padding:9px 11px;height:118px;overflow:hidden;}
+.dpanel.dobj{background:${ACCENT};border-color:${ACCENT};}
+.phead{display:block;font-weight:800;color:${STONE};letter-spacing:0.5px;font-size:8.5px;margin-bottom:4px;text-transform:uppercase;}
+.dobj .phead{color:#fff;opacity:0.9;}
+.dobj .dt2{font-size:24px;font-weight:800;color:#fff;line-height:1.05;}
+.dobj .deje{font-size:10px;color:#fff;opacity:0.9;margin-top:4px;}
+.dobj .dobjx{font-size:9.5px;color:#fff;opacity:0.9;margin-top:5px;line-height:1.3;}
+.pbody{font-size:10px;color:${SOFT};line-height:1.35;}
+/* Panel de hidratación: antes / durante / después con imagen (en tabla) */
+.htab{width:100%;border-collapse:collapse;}
+.htab td{vertical-align:middle;padding:2px 0;}
+.hlbl{width:44px;font-size:7.5px;font-weight:800;color:${STONE};letter-spacing:0.3px;}
+.himgc{width:30px;text-align:center;}
+.himg{width:24px;height:24px;border-radius:6px;object-fit:cover;border:0.5px solid ${LINE};background:#fff;}
+.htx{font-size:9px;color:${SOFT};line-height:1.25;padding-left:6px;}
 
-/* Línea de tiempo */
+/* Línea de tiempo tipo RIEL (tablas, seguro para el convertidor) */
+.tl2{width:100%;border-collapse:collapse;margin-top:5mm;}
+.tl2 .tlc, .tl2 .tlg{text-align:center;padding:0;}
+.r-circ .tlc, .r-circ .tlg{vertical-align:bottom;}
+.tl2 .circle{width:78px;height:78px;}
+.tl2 .circle .cbig{padding-top:23px;}
+.tl2 .circle.one .cbig{padding-top:30px;}
+.stem{width:3px;height:9px;background:${ACCENT};margin:0 auto;}
+.r-rail td{border-top:3px solid ${ACCENT};height:0;line-height:0;font-size:0;padding:0;}
+.r-arr .tlc{padding-top:4px;}
+.darr{color:${TAN};font-size:15px;line-height:1;font-weight:700;}
+.r-txt .tlc{vertical-align:top;padding:4px 2px 0;}
+.dks{border-collapse:collapse;margin:0 auto;}
+.dks .dk{text-align:center;padding:0 3px;vertical-align:bottom;}
+.dtt{font-size:8px;font-weight:700;color:${INK};}
+.drop{margin:3px auto;}
+.droptip{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:6px solid #3F77B5;margin:0 auto;}
+.dropball{width:11px;height:11px;background:#3F77B5;border-radius:50%;margin:-1px auto 0;}
+.dvv{font-size:7.5px;color:${STONE};}
+
+/* Línea de tiempo (versión antigua, sin uso directo) */
 .timeline{width:100%;border-collapse:collapse;margin-top:6mm;}
 .stcell{vertical-align:top;text-align:center;padding:0 2px;}
 .arrow{vertical-align:middle;color:#b5a893;font-size:22px;font-weight:700;width:16px;padding-bottom:70px;}
@@ -320,10 +439,28 @@ body{font-family:'Montserrat','Helvetica Neue',Arial,sans-serif;color:${INK};-we
 .fq-b{background:${INK};}
 .fq-w{background:#fff;border:0.5px solid ${INK};}
 
-.ppost{font-size:10px;color:${SOFT};margin-top:8mm;}
+.ppost{font-size:10px;color:${SOFT};margin-top:6mm;}
 .pnota{font-size:9.5px;color:${STONE};margin-top:5px;}
 .hydbox{border:1px solid ${TAN};}
 .hfreq{color:${TAN};font-weight:700;}
+
+/* Círculos más juntos (menos separación entre estaciones) */
+.timeline.tight{margin-top:5mm;}
+.timeline.tight .stcell{padding:0 0;}
+.timeline.tight .arrow{width:9px;}
+.timeline.tight .gapcell{padding:0 0;}
+.timeline.tight .circle{width:78px;height:78px;}
+.timeline.tight .circle .cbig{padding-top:23px;}
+.timeline.tight .circle.one .cbig{padding-top:30px;}
+
+/* Las 3 R's (recuperación) */
+.tresr{width:100%;border-collapse:separate;border-spacing:7px 0;table-layout:fixed;margin-top:6mm;}
+.rtitle{width:16%;background:${META};color:#fff;border-radius:10px;text-align:center;vertical-align:middle;padding:8px 6px;}
+.rtitle span{display:block;font-size:9px;font-weight:700;letter-spacing:2px;opacity:0.85;}
+.rtitle b{display:block;font-size:22px;font-weight:800;line-height:1.1;}
+.rcell{background:#fff;border:0.5px solid ${LINE};border-radius:10px;padding:8px 11px;vertical-align:top;}
+.rnum{font-size:11px;font-weight:800;color:${ACCENT};letter-spacing:0.3px;margin-bottom:3px;}
+.rbody{font-size:9.5px;color:${SOFT};line-height:1.35;}
 /* Ticks de hidratacion entre estaciones */
 .gapcell{vertical-align:top;text-align:center;padding:0 2px;}
 .arrowbig{color:#b5a893;font-size:22px;font-weight:700;padding-top:32px;}

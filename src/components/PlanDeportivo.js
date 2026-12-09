@@ -32,6 +32,8 @@ const nuevaDistancia = () => ({
   tipo: 'distancia', titulo: '', eje: 'km',
   cenaPrevia: '', electrolitos: false,
   preWorkout: '', bebida: '', hidratacion: '', nadaNuevo: false,
+  hidrAntes: '', hidrDurante: '', hidrDespues: '', imgHidrAntes: '', imgHidrDurante: '', imgHidrDespues: '',
+  rehidratar: '', reponer: '', reparar: '',
   estaciones: [nuevaEstacion()],
   post: '', notas: '',
 });
@@ -273,12 +275,13 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
       const mt = uniq(objs.map(o => (o.marca && o.marca !== '—') ? o.marca : (o.cat || '')));
       const km = cp.km != null ? ('km ' + cp.km) : '';
       const t = cp.minuto != null ? fmtMin(cp.minuto) : '';
+      const prim = objs[0];
       return {
         punto: km || t, puntoSub: km ? t : '',
         hidratacion: cp.liquido_ml ? (cp.liquido_ml + ' ml') : '',
         suplemento: cat.join(' + '), marca: mt.join(' + '),
         cantidad: cp.productos.map(x => x.cant + '× ' + x.nombre).join(' + ') + (cp.carbos_real ? ' · ' + cp.carbos_real + ' g' : ''),
-        cafeina: cp.cafeina ? 'Sí' : '', notas: '', img: '',
+        cafeina: cp.cafeina ? 'Sí' : '', notas: '', img: (prim && prim.img) || '',
       };
     });
     const salida = { punto: '0', puntoSub: 'salida', hidratacion: (p.bebida || ''), suplemento: '', marca: '', cantidad: '', cafeina: '', notas: '', img: '' };
@@ -316,6 +319,12 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
       setEstacion(pi, ei, { img: dataUrl });
       setMsg('');
     } catch (e) { setMsg('No se pudo cargar la imagen.'); }
+  };
+
+  const cargarImagenPagina = async (pi, key, file) => {
+    if (!file || !/^image\//.test(file.type || '')) { setMsg('Ese archivo no es una imagen.'); return; }
+    try { const dataUrl = await comprimirImagen(file); setPagina(pi, { [key]: dataUrl }); setMsg(''); }
+    catch (e) { setMsg('No se pudo cargar la imagen.'); }
   };
 
   const cargarImagenComida = async (pi, key, file) => {
@@ -367,7 +376,7 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
       await consumirIaSiCorresponde();
 
       const perfil = await cargarPerfilPdf(db, patient && patient.nutriDueno);
-      const html = buildDeportivoHTML({ comp, paginas, perfil });
+      const html = buildDeportivoHTML({ comp, paginas, perfil, patientName: patient.nombre || '' });
       const fechaTxt = new Date().toLocaleDateString('es-MX').replace(/\//g, '-');
       const filename = 'Plan deportivo ' + String(patient.nombre || 'paciente').trim() + ' ' + fechaTxt + '.pdf';
       const res = await fetch(url, {
@@ -499,6 +508,37 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
                 <input type="checkbox" checked={!!p.nadaNuevo} onChange={e => setPagina(pi, { nadaNuevo: e.target.checked })} /> Mostrar aviso <b>&nbsp;“NADA NUEVO”</b>&nbsp; en esta página
               </label>
 
+              {/* Hidratación: antes / durante / después, con imagen (PDF dashboard) */}
+              <div style={S.subTitle}>Hidratación (antes · durante · después)</div>
+              {[
+                { lbl: 'Antes', tk: 'hidrAntes', ik: 'imgHidrAntes', ph: 'Qué y cuánto antes de arrancar' },
+                { lbl: 'Durante', tk: 'hidrDurante', ik: 'imgHidrDurante', ph: 'Cada cuánto y cuánto en ruta' },
+                { lbl: 'Después', tk: 'hidrDespues', ik: 'imgHidrDespues', ph: 'Reposición al terminar' },
+              ].map(h => (
+                <div key={h.tk} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                  <div style={{ flex: '0 0 70px', fontSize: 12, fontWeight: 700, color: 'var(--stone)' }}>{h.lbl}</div>
+                  {p[h.ik] ? (
+                    <div style={{ position: 'relative' }}>
+                      <img src={p[h.ik]} alt={h.lbl} style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, border: '0.5px solid var(--border)' }} />
+                      <button style={S.thumbX} title="Quitar imagen" onClick={() => setPagina(pi, { [h.ik]: '' })}>×</button>
+                    </div>
+                  ) : (
+                    <label style={{ width: 56, height: 56, border: '1px dashed var(--gold)', borderRadius: 8, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0, fontSize: 18, color: 'var(--stone)' }}>
+                      <input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => cargarImagenPagina(pi, h.ik, e.target.files && e.target.files[0])} />＋
+                    </label>
+                  )}
+                  <input style={{ ...S.input, flex: 1 }} value={p[h.tk]} onChange={e => setPagina(pi, { [h.tk]: e.target.value })} placeholder={h.ph} />
+                </div>
+              ))}
+
+              {/* Recuperación: las 3 R's */}
+              <div style={S.subTitle}>Recuperación · las 3 R's</div>
+              <div style={S.grid}>
+                <Field label="Rehidratar"><input style={S.input} value={p.rehidratar} onChange={e => setPagina(pi, { rehidratar: e.target.value })} placeholder="Agua + electrolitos…" /></Field>
+                <Field label="Reponer"><input style={S.input} value={p.reponer} onChange={e => setPagina(pi, { reponer: e.target.value })} placeholder="Carbohidratos…" /></Field>
+                <Field label="Reparar"><input style={S.input} value={p.reparar} onChange={e => setPagina(pi, { reparar: e.target.value })} placeholder="Proteína…" /></Field>
+              </div>
+
               {/* Estaciones */}
               <div style={S.subTitle}>Estaciones (durante)</div>
               {(p.estaciones || []).map((est, ei) => (
@@ -506,7 +546,7 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
                   <div style={S.estGrid}>
                     <Field label={p.eje === 'km' ? 'Punto (km)' : 'Punto (tiempo)'}><input style={S.input} value={est.punto} onChange={e => setEstacion(pi, ei, { punto: e.target.value })} placeholder={p.eje === 'km' ? '6K' : '30min'} /></Field>
                     <Field label="Hidratación"><input style={S.input} value={est.hidratacion} onChange={e => setEstacion(pi, ei, { hidratacion: e.target.value })} placeholder="150ml agua + 150ml bebida" /></Field>
-                    <Field label="Elegir del banco"><select style={S.input} value="" onChange={e => { const _p = (banco || []).find(x => x.id === e.target.value); if (_p) setEstacion(pi, ei, { suplemento: _p.cat || '', marca: (_p.marca && _p.marca !== '—') ? _p.marca : (_p.cat || ''), cantidad: '1× ' + _p.nombre }); }}>
+                    <Field label="Elegir del banco"><select style={S.input} value="" onChange={e => { const _p = (banco || []).find(x => x.id === e.target.value); if (_p) setEstacion(pi, ei, { suplemento: _p.cat || '', marca: (_p.marca && _p.marca !== '—') ? _p.marca : (_p.cat || ''), cantidad: '1× ' + _p.nombre, img: _p.img || '' }); }}>
                       <option value="">Elegir producto…</option>
                       {CAT_ORDER.filter(c => (banco || []).some(x => (x.cat || 'Natural') === c)).map(c => (
                         <optgroup key={c} label={CAT_LABEL[c] || c}>
