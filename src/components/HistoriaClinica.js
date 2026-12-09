@@ -4,8 +4,10 @@ import { useBranding } from "../context/BrandingContext";
 import { LOGO_ARETIA, LOGO_ARETIA_CREMA } from "../report/logoAretia";
 import { LOGO_NUTRIALEGO, LOGO_NUTRIALEGO_BLANCO } from "../report/logoNutriAleGo";
 import { LOGO_INSTANCIA } from "../report/logoInstancia.gen";
+import { puede } from "../utils/plan";
 // Instancia GENÉRICA (nueva, sin código): logo por variable / base64 incrustado por el prebuild.
 const ES_GENERICA = (process.env.REACT_APP_MARCA || "").toLowerCase() === "generica";
+const BIO_ON = puede("bioquimica"); // análisis de estudios con IA (OFF en Esencial)
 const LOGO_CLARO = process.env.REACT_APP_LOGO_CLARO || "";
 // Secciones opcionales de la historia clínica, encendidas POR INSTANCIA (solo donde se define la variable).
 // Majo Luna (enfoque hormonal) las usa; ninguna otra instancia las ve.
@@ -589,6 +591,7 @@ export default function HistoriaClinica({ initial, codigo, onSave, onBack, readO
       setData((prev) => ({ ...prev, bioquimica: { ...prev.bioquimica, analisis: [...(prev.bioquimica.analisis || []), nuevo] } }));
       // Auto-análisis con IA: llena la tabla y marca los valores fuera de rango.
       // Si falla, el archivo igual quedó subido y la captura manual sigue disponible.
+      if (BIO_ON) {
       setAnaStatus('Análisis subido a Drive ✓ · Leyendo valores con IA…');
       try {
         const res2 = await fetch(url, {
@@ -607,6 +610,7 @@ export default function HistoriaClinica({ initial, codigo, onSave, onBack, readO
       } catch (e2) {
         setAnaStatus('Análisis subido ✓ · No se pudo analizar automáticamente; captura los valores a mano.');
       }
+      } else { setAnaStatus('Estudio subido ✓. La lectura automática con IA no está incluida en este plan; captura los valores a mano.'); }
     } catch (e) { setAnaStatus('No se pudo subir: ' + e.message); }
   };
 

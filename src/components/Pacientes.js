@@ -1450,9 +1450,9 @@ export default function Pacientes({ onRegisterExitGuard, resetToList }) {
                                   <button style={{ ...S.openBtn, border: 'none', cursor: 'pointer' }} onClick={() => adjuntarAnalisisAReco(idx)}>
                                     Adjuntar a recomendaciones
                                   </button>
-                                  <button style={{ background: 'transparent', border: 'none', color: 'var(--gold)', fontWeight: 600, cursor: 'pointer', padding: 0, fontSize: 11 }} onClick={() => analizarEstudio(idx)} disabled={analizandoIdx === idx}>
+                                  {BIO_ON && (<button style={{ background: 'transparent', border: 'none', color: 'var(--gold)', fontWeight: 600, cursor: 'pointer', padding: 0, fontSize: 11 }} onClick={() => analizarEstudio(idx)} disabled={analizandoIdx === idx}>
                                     {analizandoIdx === idx ? 'Analizando…' : 'Volver a analizar'}
-                                  </button>
+                                  </button>)}
                                 </div>
                                 <div style={{ fontSize: 11, color: 'var(--stone)', marginTop: 8 }}>
                                   {(r.analisis.dentroDeRango || 0)} dentro de rango · {(r.analisis.valores || []).length} parámetro(s) leídos.
