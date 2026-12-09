@@ -215,6 +215,10 @@ function doPost(e) {
       return listaSuperIA_(body);
     }
 
+    if (action === "generarFuelingIA") {
+      return generarFuelingIA_(body);
+    }
+
     if (action === "crearCita") {
       return crearCita_(body);
     }
@@ -1202,6 +1206,85 @@ function generarMenusIA_(body) {
 
 // ── IA (Capa 2): genera la LISTA DEL SÚPER a partir de los menús ──
 // Una lista por OPCIÓN, para N días (multiplica las cantidades de un día por 'dias').
+// -- IA (plan deportivo): ajusta el fueling de UNA pagina honrando las consideraciones --
+// Recibe la propuesta BASE determinista (una toma por checkpoint) + el banco de productos +
+// las consideraciones de la nutriologa, y devuelve las mismas tomas ajustadas (mismo orden
+// y mismas etiquetas de punto). Espeja a generarMenusIA_.
+function generarFuelingIA_(body) {
+  var key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
+  if (!key) return json_({ ok: false, error: "Falta ANTHROPIC_API_KEY en las Propiedades del script." });
+
+  var banco = body.banco || [];
+  var base = body.estaciones || [];
+  if (!banco.length) return json_({ ok: false, error: "No se recibio el banco de productos deportivos." });
+  if (!base.length) return json_({ ok: false, error: "No se recibieron tomas base para ajustar." });
+
+  var sys = "Eres asistente de una nutriologa deportiva mexicana especializada en fueling de resistencia " +
+    "(running, ciclismo, triatlon). Ajustas el plan de combustible de UNA competencia por checkpoints (tomas). " +
+    "Recibes: el perfil de la competencia, una propuesta BASE ya calculada (una toma por checkpoint, con producto, " +
+    "cantidad, hidratacion y cafeina), el BANCO de productos disponibles (cada uno con nombre, categoria, marca, " +
+    "carbohidratos en gramos y cafeina en mg) y las CONSIDERACIONES de la nutriologa. Devuelve la MISMA lista de tomas, " +
+    "en el MISMO orden y con las MISMAS etiquetas de 'punto'/'puntoSub', pero ajustando productos, cantidades, " +
+    "hidratacion, cafeina y notas para HONRAR las consideraciones. " +
+    "REGLAS OBLIGATORIAS: (1) Usa EXCLUSIVAMENTE productos que existan en el banco por su nombre exacto; nunca inventes " +
+    "productos ni marcas. (2) Respeta el total de carbohidratos por toma de la base, salvo que las consideraciones pidan " +
+    "lo contrario. (3) Las consideraciones mandan: por ejemplo 'sin cafeina despues del km 30', 'el paciente no tolera " +
+    "geles, preferir fruta y papilla', 'clima caluroso: mas liquido y sodio', 'estomago sensible: dosis pequenas y " +
+    "frecuentes'. Aplicalas en las tomas que correspondan. (4) NO cambies 'punto' ni 'puntoSub' (son el tiempo o km del " +
+    "checkpoint). (5) La primera toma suele ser la SALIDA (punto '0') y la ultima la META: ajustalas con criterio " +
+    "(hidratacion o gel de salida; en meta normalmente nada, salvo una nota de recuperacion si aplica). " +
+    "(6) En 'suplemento' pon la categoria o tipo (gel, gomita, fruta, papilla, bebida...), en 'marca' la marca si el " +
+    "producto la tiene, en 'cantidad' algo claro y accionable como '1x Gel X . 25 g' o '150 ml de bebida', en " +
+    "'hidratacion' los ml de liquido, en 'cafeina' 'Si' o '' y en 'notas' una indicacion breve util cuando ayude. " +
+    "UNIDADES mexicanas y metricas (g, ml, piezas); NUNCA onzas ni libras. " +
+    "Devuelve EXCLUSIVAMENTE JSON valido, sin texto adicional ni markdown, con la forma exacta: " +
+    "{\"estaciones\":[{\"punto\":\"\",\"puntoSub\":\"\",\"hidratacion\":\"\",\"suplemento\":\"\",\"marca\":\"\",\"cantidad\":\"\",\"cafeina\":\"\",\"notas\":\"\"}]}. " +
+    "Debe haber EXACTAMENTE un elemento por cada toma recibida y en el mismo orden.";
+
+  var datos = {
+    competencia: body.competencia || {},
+    consideraciones: (body.consideraciones || "").toString(),
+    perfil_paciente: body.perfil || {},
+    banco: banco.map(function (x) {
+      return { nombre: x.nombre, categoria: x.cat || "", marca: x.marca || "", carbos_g: x.carbos_g, cafeina_mg: x.cafeina_mg || 0 };
+    }),
+    tomas_base: base.map(function (e) {
+      return { punto: e.punto || "", puntoSub: e.puntoSub || "", hidratacion: e.hidratacion || "", suplemento: e.suplemento || "", marca: e.marca || "", cantidad: e.cantidad || "", cafeina: e.cafeina || "", notas: e.notas || "" };
+    })
+  };
+
+  var instruccion = "Ajusta el fueling honrando las consideraciones. Devuelve SOLO el JSON indicado, con una toma por " +
+    "cada toma_base y en el mismo orden.\n\nDatos:\n" + JSON.stringify(datos);
+
+  var payload = { model: IA_MODEL, max_tokens: IA_MAX_TOKENS, temperature: 0.4, system: sys, messages: [{ role: "user", content: instruccion }] };
+
+  var resp = UrlFetchApp.fetch("https://api.anthropic.com/v1/messages", {
+    method: "post", contentType: "application/json",
+    headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
+    payload: JSON.stringify(payload), muteHttpExceptions: true
+  });
+  var code = resp.getResponseCode();
+  var raw = resp.getContentText();
+  if (code < 200 || code >= 300) return json_({ ok: false, error: "IA HTTP " + code + ": " + raw.slice(0, 300) });
+
+  var out;
+  try { out = JSON.parse(raw); } catch (e) { return json_({ ok: false, error: "Respuesta de IA no parseable." }); }
+  var text = "";
+  if (out && out.content && out.content.length) {
+    for (var i = 0; i < out.content.length; i++) { if (out.content[i].type === "text") text += out.content[i].text; }
+  }
+  text = text.replace(/```json/gi, "").replace(/```/g, "").trim();
+
+  var parsed;
+  try { parsed = JSON.parse(text); } catch (e) { return json_({ ok: false, error: "La IA no devolvio JSON valido." }); }
+
+  var est = (parsed.estaciones || []).map(function (e) {
+    return { punto: (e && e.punto) || "", puntoSub: (e && e.puntoSub) || "", hidratacion: (e && e.hidratacion) || "", suplemento: (e && e.suplemento) || "", marca: (e && e.marca) || "", cantidad: (e && e.cantidad) || "", cafeina: (e && e.cafeina) || "", notas: (e && e.notas) || "" };
+  });
+  if (!est.length) return json_({ ok: false, error: "La IA no devolvio tomas." });
+  return json_({ ok: true, estaciones: est });
+}
+
 function listaSuperIA_(body) {
   var key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
   if (!key) return json_({ ok: false, error: "Falta ANTHROPIC_API_KEY en las Propiedades del script." });

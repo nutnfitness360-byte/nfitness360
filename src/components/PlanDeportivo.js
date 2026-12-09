@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import FechaInput from './FechaInput';
 import { db } from '../firebase/config';
-import { doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, onSnapshot, setDoc, updateDoc, getDoc } from 'firebase/firestore';
 import { selloDueno, cargarPerfilPdf } from '../utils/multiTenant';
 import { buildDeportivoHTML } from '../report/deportivoHTML';
 import { calcularProtocolo, fmtMin } from '../utils/calcPlanDeportivo';
+import HistoriaClinica from './HistoriaClinica';
+import NotasSeguimiento from './Notasseguimiento';
+import { puede, iaMenusLimite } from '../utils/plan';
 
 /* ============================================================
    NFITNESS 360 — Plan deportivo (alto rendimiento)
@@ -16,6 +19,13 @@ import { calcularProtocolo, fmtMin } from '../utils/calcPlanDeportivo';
 
 const MODALIDADES = ['Maratón', 'Medio maratón', '10K', '15K', '21K', 'Hyrox', 'Triatlón', 'Trail', 'Otro'];
 const CAFEINA = ['', 'Sí', 'No'];
+
+// La IA del plan deportivo comparte el mismo interruptor y cupo mensual que la IA de menús.
+const IA_MENUS_ON = puede('iaMenus');
+const IA_LIMITE = iaMenusLimite();
+const IA_ILIMITADA = !Number.isFinite(IA_LIMITE);
+const _numIA = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+function mesActualIA() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 
 const nuevaEstacion = () => ({ punto: '', puntoSub: '', hidratacion: '', suplemento: '', marca: '', cantidad: '', cafeina: '', notas: '', img: '' });
 const nuevaDistancia = () => ({
@@ -72,6 +82,39 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfLink, setPdfLink] = useState('');
   const [banco, setBanco] = useState([]);      // banco de productos deportivos (public/productos-deportivos.json)
+  const [verHistoria, setVerHistoria] = useState(false);
+  const [verNotas, setVerNotas] = useState(false);
+  // Consideraciones generales para la IA (igual que en menús) + cupo mensual compartido.
+  const [consideracionGral, setConsideracionGral] = useState('');
+  const [iaBusy, setIaBusy] = useState(false);
+  const iaUsadaRef = useRef(false);
+  const [iaUso, setIaUso] = useState(null);
+  useEffect(() => {
+    if (IA_ILIMITADA || !IA_MENUS_ON) return;
+    let cancel = false;
+    (async () => {
+      try {
+        const snap = await getDoc(doc(db, 'config', 'dashboard'));
+        if (cancel || !snap.exists()) return;
+        const im = (snap.data() || {}).iaMenus;
+        if (im && typeof im === 'object') setIaUso({ mes: im.mes || '', usados: _numIA(im.usados) || 0 });
+      } catch (_) { /* si no se puede leer, se asume 0 usados este mes */ }
+    })();
+    return () => { cancel = true; };
+  }, []);
+  const consumirIaSiCorresponde = async () => {
+    if (!iaUsadaRef.current) return;
+    iaUsadaRef.current = false;
+    if (!IA_MENUS_ON || IA_ILIMITADA) return;
+    const mes = mesActualIA();
+    const base = (iaUso && iaUso.mes === mes) ? (_numIA(iaUso.usados) || 0) : 0;
+    const nuevo = { mes, usados: base + 1 };
+    setIaUso(nuevo);
+    try { await setDoc(doc(db, 'config', 'dashboard'), { iaMenus: nuevo }, { merge: true }); } catch (_) { /* contador best-effort */ }
+  };
+  const _usadosMesIA = (iaUso && iaUso.mes === mesActualIA()) ? (_numIA(iaUso.usados) || 0) : 0;
+  const iaRestantes = IA_ILIMITADA ? Infinity : Math.max(0, IA_LIMITE - _usadosMesIA);
+  const iaDisponible = IA_MENUS_ON && (IA_ILIMITADA || iaRestantes > 0);
   const [calcMsg, setCalcMsg] = useState({});  // mensaje de la calculadora, por página
   const cargadoRef = useRef(false);
   const dirtyRef = useRef(false);
@@ -203,6 +246,69 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
       (r.avisos && r.avisos.length ? ' · ⚠ ' + r.avisos.join(' | ') : '') }));
   };
 
+  // Igual que "Generar con IA" en menús: arma la propuesta base determinista y luego la
+  // ajusta con IA honrando las consideraciones generales. Se descuenta 1 uso al guardar.
+  const calcularEstacionesIA = async (pi) => {
+    const url = process.env.REACT_APP_APPSCRIPT_URL;
+    if (!url) { setCalcMsg(m => ({ ...m, [pi]: 'Falta configurar REACT_APP_APPSCRIPT_URL en Vercel.' })); return; }
+    const p = paginas[pi];
+    if (!p) return;
+    const sel = p.productosSel || [];
+    const prods = sel.length ? (banco || []).filter(x => sel.includes(x.id)) : (banco || []).slice();
+    if (!prods.length) { setCalcMsg(m => ({ ...m, [pi]: 'No hay banco de productos disponible.' })); return; }
+    const cfg = {
+      carbos_toma: p.carbos_toma,
+      duracion_min: p.duracion_min, distancia_km: p.distancia_km, ritmo_min_km: p.ritmo_min_km,
+      modo: p.eje === 'tiempo' ? 'tiempo' : 'km',
+      intervalo: p.intervalo,
+      liquido_ml_h: p.liquido_ml_h, sodio_mg_h: p.sodio_mg_h,
+      cafeina: p.cafeina ? { usar: true } : null,
+    };
+    const r = calcularProtocolo(cfg, prods);
+    if (r.error) { setCalcMsg(m => ({ ...m, [pi]: r.error })); return; }
+    const uniq = (a) => a.filter((v, i) => v && a.indexOf(v) === i);
+    const tomas = (r.checkpoints || []).map(cp => {
+      const objs = cp.productos.map(it => prods.find(x => x.id === it.id)).filter(Boolean);
+      const cat = uniq(objs.map(o => o.cat || ''));
+      const mt = uniq(objs.map(o => (o.marca && o.marca !== '—') ? o.marca : (o.cat || '')));
+      const km = cp.km != null ? ('km ' + cp.km) : '';
+      const t = cp.minuto != null ? fmtMin(cp.minuto) : '';
+      return {
+        punto: km || t, puntoSub: km ? t : '',
+        hidratacion: cp.liquido_ml ? (cp.liquido_ml + ' ml') : '',
+        suplemento: cat.join(' + '), marca: mt.join(' + '),
+        cantidad: cp.productos.map(x => x.cant + '× ' + x.nombre).join(' + ') + (cp.carbos_real ? ' · ' + cp.carbos_real + ' g' : ''),
+        cafeina: cp.cafeina ? 'Sí' : '', notas: '', img: '',
+      };
+    });
+    const salida = { punto: '0', puntoSub: 'salida', hidratacion: (p.bebida || ''), suplemento: '', marca: '', cantidad: '', cafeina: '', notas: '', img: '' };
+    const metaPunto = p.eje === 'km' ? (p.distancia_km ? (p.distancia_km + 'K') : (p.titulo || 'Meta')) : (r.resumen && r.resumen.duracion_min ? fmtMin(r.resumen.duracion_min) : (p.titulo || 'Meta'));
+    const meta = { punto: metaPunto, puntoSub: '', hidratacion: '', suplemento: '', marca: '', cantidad: '', cafeina: '', notas: '', img: '' };
+    const estacionesBase = [salida, ...tomas, meta];
+    setIaBusy(true);
+    setCalcMsg(m => ({ ...m, [pi]: 'Ajustando con IA…' }));
+    try {
+      const perfil = { objetivo: patient.objetivo || '', gustos: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.leGusta) || '').trim(), alergias: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.alergias) || '').trim() };
+      const bancoIA = prods.map(x => ({ id: x.id, nombre: x.nombre, cat: x.cat || '', marca: x.marca || '', carbos_g: x.carbos_g, cafeina_mg: x.cafeina_mg || 0 }));
+      const res = await fetch(url, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'generarFuelingIA', competencia: { titulo: p.titulo || comp.nombre || '', modalidad: comp.modalidad || '', eje: p.eje, duracion_min: p.duracion_min || '', distancia_km: p.distancia_km || '', intervalo: p.intervalo || '', carbos_toma: p.carbos_toma || '' }, consideraciones: (consideracionGral || '').trim(), perfil, banco: bancoIA, estaciones: estacionesBase.map(e => ({ punto: e.punto, puntoSub: e.puntoSub, hidratacion: e.hidratacion, suplemento: e.suplemento, marca: e.marca, cantidad: e.cantidad, cafeina: e.cafeina, notas: e.notas })) }),
+        redirect: 'follow',
+      });
+      let data; try { data = JSON.parse(await res.text()); } catch (_) { data = { ok: false, error: 'Respuesta no válida del servidor.' }; }
+      if (!data || !data.ok) throw new Error((data && data.error) || 'La IA no respondió.');
+      const estIA = (data.estaciones || []).map((e, i) => ({ ...(estacionesBase[i] || nuevaEstacion()), ...e, img: (estacionesBase[i] && estacionesBase[i].img) || '' }));
+      setPagina(pi, { estaciones: estIA.length ? estIA : estacionesBase });
+      iaUsadaRef.current = true;
+      setCalcMsg(m => ({ ...m, [pi]: 'Propuesta ajustada con IA ✦ — revisa y edita. Se descuenta 1 uso al guardar.' }));
+    } catch (e) {
+      setPagina(pi, { estaciones: estacionesBase });
+      setCalcMsg(m => ({ ...m, [pi]: 'No se pudo ajustar con IA (' + (e && e.message ? e.message : 'error') + '). Dejé la propuesta base; edítala a mano.' }));
+    } finally {
+      setIaBusy(false);
+    }
+  };
+
   const cargarImagen = async (pi, ei, file) => {
     if (!file || !/^image\//.test(file.type || '')) { setMsg('Ese archivo no es una imagen.'); return; }
     try {
@@ -239,6 +345,7 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
         ...selloDueno(patient && patient.nutriDueno),
       });
       dirtyRef.current = false;
+      await consumirIaSiCorresponde();
       setStatus('guardado');
       setMsg('Plan deportivo guardado.');
     } catch (e) {
@@ -257,6 +364,7 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
       // Guarda primero para no perder cambios.
       await setDoc(doc(db, 'deportivo', patient.id), { competencia: comp, paginas, actualizado: Date.now(), ...selloDueno(patient && patient.nutriDueno) });
       dirtyRef.current = false;
+      await consumirIaSiCorresponde();
 
       const perfil = await cargarPerfilPdf(db, patient && patient.nutriDueno);
       const html = buildDeportivoHTML({ comp, paginas, perfil });
@@ -297,6 +405,22 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
       <div style={S.eyebrow}>PLAN DEPORTIVO</div>
       <h2 style={S.h2}>Alto rendimiento</h2>
       <div style={S.note}>Captura el plan de la competencia. Agrega una página por cada distancia y las de carga de carbohidratos que necesite el paciente; todas se unirán en un solo PDF.</div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0 4px' }}>
+        <button style={S.chip} onClick={() => setVerHistoria(true)}>Ver historia clínica</button>
+        <button style={S.chip} onClick={() => setVerNotas(true)}>Ver notas de seguimiento</button>
+      </div>
+      {iaDisponible && (
+        <div style={{ margin: '12px 0 4px' }}>
+          <div style={{ ...S.label, marginBottom: 4 }}>Consideraciones para la IA (opcional, aplican a todo el plan)</div>
+          <textarea
+            style={{ ...S.input, minHeight: 60, resize: 'vertical', width: '100%', boxSizing: 'border-box' }}
+            value={consideracionGral}
+            onChange={e => setConsideracionGral(e.target.value)}
+            placeholder="Ej.: paciente no tolera geles, preferir fruta y papilla · clima caluroso, subir líquido y sodio · sin cafeína después del km 30 · estómago sensible, dosis pequeñas y frecuentes…"
+          />
+          <div style={{ fontSize: 11.5, color: 'var(--stone)', marginTop: 4 }}>Se toman en cuenta al pulsar <b>Ajustar con IA ✦</b> en la calculadora de cada distancia.{!IA_ILIMITADA ? ' Te quedan ' + iaRestantes + ' de ' + IA_LIMITE + ' usos de IA este mes.' : ''}</div>
+        </div>
+      )}
 
       {/* 1 · Datos de la competencia */}
       <div style={S.card}>
@@ -355,7 +479,7 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
               </div>
 
               {/* Calculadora de fueling (motor): autollena las estaciones */}
-              <CalculadoraFueling p={p} pi={pi} banco={banco} setPagina={setPagina} onCalcular={() => calcularEstaciones(pi)} msg={calcMsg[pi]} />
+              <CalculadoraFueling p={p} pi={pi} banco={banco} setPagina={setPagina} onCalcular={() => calcularEstaciones(pi)} onCalcularIA={() => calcularEstacionesIA(pi)} iaDisponible={iaDisponible} iaBusy={iaBusy} msg={calcMsg[pi]} />
 
               <div style={S.grid}>
                 <Field label="Cena previa (PM)" full>
@@ -382,6 +506,14 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
                   <div style={S.estGrid}>
                     <Field label={p.eje === 'km' ? 'Punto (km)' : 'Punto (tiempo)'}><input style={S.input} value={est.punto} onChange={e => setEstacion(pi, ei, { punto: e.target.value })} placeholder={p.eje === 'km' ? '6K' : '30min'} /></Field>
                     <Field label="Hidratación"><input style={S.input} value={est.hidratacion} onChange={e => setEstacion(pi, ei, { hidratacion: e.target.value })} placeholder="150ml agua + 150ml bebida" /></Field>
+                    <Field label="Elegir del banco"><select style={S.input} value="" onChange={e => { const _p = (banco || []).find(x => x.id === e.target.value); if (_p) setEstacion(pi, ei, { suplemento: _p.cat || '', marca: (_p.marca && _p.marca !== '—') ? _p.marca : (_p.cat || ''), cantidad: '1× ' + _p.nombre }); }}>
+                      <option value="">Elegir producto…</option>
+                      {CAT_ORDER.filter(c => (banco || []).some(x => (x.cat || 'Natural') === c)).map(c => (
+                        <optgroup key={c} label={CAT_LABEL[c] || c}>
+                          {(banco || []).filter(x => (x.cat || 'Natural') === c).map(x => <option key={x.id} value={x.id}>{x.nombre}{x.carbos_g != null ? ' · ' + x.carbos_g + 'g' : ''}</option>)}
+                        </optgroup>
+                      ))}
+                    </select></Field>
                     <Field label="Suplemento/alimento"><input style={S.input} value={est.suplemento} onChange={e => setEstacion(pi, ei, { suplemento: e.target.value })} placeholder="Gel / Papilla / Fruta…" /></Field>
                     <Field label="Marca o tipo"><input style={S.input} value={est.marca} onChange={e => setEstacion(pi, ei, { marca: e.target.value })} placeholder="GU / Fruta / Natural…" /></Field>
                     <Field label="Cantidad"><input style={S.input} value={est.cantidad} onChange={e => setEstacion(pi, ei, { cantidad: e.target.value })} placeholder="1 gel / 6-8 gomitas" /></Field>
@@ -497,6 +629,24 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
       </div>
 
       <button style={{ ...S.back, marginTop: 18 }} onClick={() => requestExit(onBack)}>← Atrás</button>
+
+      {verNotas && (
+        <NotasSeguimiento notas={patient.bitacora} nombre={patient.nombre} onClose={() => setVerNotas(false)} closeBtnStyle={S.chip} />
+      )}
+      {verHistoria && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', justifyContent: 'flex-end' }}>
+          <div onClick={() => setVerHistoria(false)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.35)' }} />
+          <div style={{ position: 'relative', width: 'min(640px, 94vw)', height: '100%', background: 'var(--bg)', boxShadow: '-10px 0 30px rgba(0,0,0,0.22)', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '12px 16px', borderBottom: '1px solid var(--border)', flexShrink: 0, background: 'var(--card)' }}>
+              <span style={{ fontWeight: 700, color: 'var(--dark)', fontSize: 14 }}>Historia clínica · {patient.nombre || ''} <span style={{ fontWeight: 400, color: 'var(--stone)', fontSize: 12 }}>(solo lectura)</span></span>
+              <button style={S.chip} onClick={() => setVerHistoria(false)}>Cerrar ✕</button>
+            </div>
+            <div style={{ flex: 1, overflow: 'auto', WebkitOverflowScrolling: 'touch' }}>
+              <HistoriaClinica initial={patient.historia} codigo={patient.codigo} readOnly onBack={() => setVerHistoria(false)} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -518,7 +668,7 @@ const CAT_LABEL = { Gel: 'Geles', Gomita: 'Gomitas deportivas', Barra: 'Barras /
 const CAT_ORDER = ['Gel', 'Gomita', 'Barra', 'Golosina', 'Bebida', 'Papilla', 'Fruta', 'Natural'];
 
 // Panel de la calculadora de fueling dentro de cada página de distancia.
-function CalculadoraFueling({ p, pi, banco, setPagina, onCalcular, msg }) {
+function CalculadoraFueling({ p, pi, banco, setPagina, onCalcular, onCalcularIA, iaDisponible, iaBusy, msg }) {
   const dialOtro = p.carbos_toma != null && p.carbos_toma !== '' && !DIALES.includes(Number(p.carbos_toma));
   const todos = (banco || []).map(x => x.id);
   // Por defecto (productosSel sin definir) se consideran TODOS seleccionados.
@@ -582,6 +732,7 @@ function CalculadoraFueling({ p, pi, banco, setPagina, onCalcular, msg }) {
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
         <button type="button" style={S.saveBtn} onClick={onCalcular}>⚡ Calcular estaciones</button>
+        {iaDisponible && <button type="button" style={{ ...S.saveBtn, background: 'var(--dark)', opacity: iaBusy ? 0.6 : 1 }} onClick={onCalcularIA} disabled={iaBusy}>{iaBusy ? 'Ajustando…' : 'Ajustar con IA ✦'}</button>}
         {msg && <span style={{ fontSize: 11.5, color: 'var(--stone)', lineHeight: 1.4 }}>{msg}</span>}
       </div>
       <div style={{ fontSize: 10.5, color: 'var(--stone)', marginTop: 6 }}>Al calcular se llenan las estaciones de abajo con una propuesta; puedes editarlas a mano.</div>
