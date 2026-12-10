@@ -65,7 +65,11 @@ export default function LoginPage() {
   const esNutriAleGo = (host.indexOf('nutrialego') !== -1) || ((process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase() === 'nutri ale go');
   // Nataly Mendoza vive en natalymendoza.aretia.mx (contiene "aretia") pero NO es Aretia: usa su propia marca.
   const esNataly = (host.indexOf('natalymendoza') !== -1) || ((process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase() === 'nataly mendoza');
-  const esAretia = !esNutriAleGo && !esNataly && ((host.indexOf('aretia') !== -1) || (host.indexOf('sistemanutricio') !== -1) || ((process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase() === 'aretia'));
+  const _brandNombreL = (process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase();
+  // Instancia white-label con marca propia (BRAND_COLORS + nombre propio) NO es Aretia,
+  // aunque viva en un subdominio *.aretia.mx (p. ej. Pau Quintero). Mismo criterio que los PDF.
+  const esGenerica = (_marca === 'generica') || (!!process.env.REACT_APP_BRAND_COLORS && !!_brandNombreL && _brandNombreL !== 'aretia' && _brandNombreL !== 'fitmeal' && _brandNombreL !== 'nutri ale go');
+  const esAretia = !esGenerica && !esNutriAleGo && !esNataly && ((host.indexOf('aretia') !== -1) || (host.indexOf('sistemanutricio') !== -1) || ((process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase() === 'aretia'));
   // Instancia GENÉRICA (nueva, sin código): logo claro por variable.
   const LOGO_CLARO = process.env.REACT_APP_LOGO_CLARO || '';
   const portadaTitulo = process.env.REACT_APP_PORTADA_TITULO || (esSistemaNutricio ? ('Bienvenido a ' + (process.env.REACT_APP_MARCA_NOMBRE || 'Aretia')) : 'Agenda tu cita con Natalia');

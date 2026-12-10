@@ -18,7 +18,11 @@ const LOGO_ALT = parseInt(process.env.REACT_APP_LOGO_ALTURA, 10) || 64;
 const ES_NUTRIALEGO_TB = ((typeof window !== 'undefined' && window.location &&
   window.location.hostname.indexOf('nutrialego') !== -1) ||
   ((process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase() === 'nutri ale go'));
-const ES_ARETIA_TB = !ES_NUTRIALEGO_TB && ((typeof window !== 'undefined' && window.location &&
+const _MB_TB = (process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase();
+// Instancia white-label con marca propia (BRAND_COLORS + nombre propio) NO es Aretia, aunque
+// viva en un subdominio *.aretia.mx (p. ej. Pau Quintero). Mismo criterio que los PDF.
+const ES_GENERICA_TB = ((process.env.REACT_APP_MARCA || '').toLowerCase() === 'generica') || (!!process.env.REACT_APP_BRAND_COLORS && !!_MB_TB && _MB_TB !== 'aretia' && _MB_TB !== 'fitmeal' && _MB_TB !== 'nutri ale go');
+const ES_ARETIA_TB = !ES_GENERICA_TB && !ES_NUTRIALEGO_TB && ((typeof window !== 'undefined' && window.location &&
   (window.location.hostname.indexOf('aretia') !== -1 || window.location.hostname.indexOf('sistemanutricio') !== -1)) ||
   ((process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase() === 'aretia'));
 
