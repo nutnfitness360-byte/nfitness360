@@ -9,7 +9,7 @@ import { TEMAS_ON, TEMAS, TEMAS_VISIBLES, aplicarTema } from '../utils/temas';
 import { useAuth } from '../context/AuthContext';
 import { MULTI_NUTRI, slugDeNombre, linkNutri, selloDueno, filtroDueno } from '../utils/multiTenant';
 import { PAQUETES_DEFAULT, FAMILIAS } from '../utils/creditos';
-import { CFDI_DEFAULT, CLAVES_UNIDAD, OPCIONES_IVA, REGIMENES_FISCALES, descClaveProdServ } from '../data/catalogosCFDI';
+import { CFDI_DEFAULT, CLAVES_UNIDAD, OPCIONES_IVA, REGIMENES_FISCALES, CLAVES_PRODSERV } from '../data/catalogosCFDI';
 import { puede } from '../utils/plan';
 
 // Bloqueo de marca por instancia (definido aquí para no depender de otro archivo):
@@ -283,6 +283,7 @@ export default function Configuracion() {
   const [cfdi, setCfdi] = useState(CFDI_DEFAULT);
   const [cfdiBusy, setCfdiBusy] = useState(false);
   const [cfdiMsg, setCfdiMsg] = useState('');
+  const [claveModoOtra, setClaveModoOtra] = useState(false);
   useEffect(() => {
     return onSnapshot(doc(db, 'config', 'dashboard'), snap => {
       const d = (snap && snap.data()) || {};
@@ -905,13 +906,19 @@ export default function Configuracion() {
         <div className="form-2up">
           <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
             <span style={B.label}>Clave producto/servicio (SAT)</span>
-            <input value={cfdi.claveProdServ} onChange={e => setCfdiCampo('claveProdServ', e.target.value.replace(/[^0-9]/g, '').slice(0, 8))}
-              inputMode="numeric" placeholder="85151600" style={{ padding: '9px 11px', border: '1px solid var(--border)', borderRadius: 8, fontSize: 13.5, fontFamily: 'var(--font)' }} />
-            <span style={{ fontSize: 12, color: descClaveProdServ(cfdi.claveProdServ) ? 'var(--gold)' : 'var(--stone)', marginTop: 2, lineHeight: 1.4 }}>
-              {descClaveProdServ(cfdi.claveProdServ)
-                ? ('\u2713 ' + descClaveProdServ(cfdi.claveProdServ))
-                : (cfdi.claveProdServ ? 'Clave no reconocida \u2014 confírmala con tu contador.' : 'La de nutrición es 85151600 \u00b7 Asuntos nutricionales.')}
-            </span>
+            <select value={(CLAVES_PRODSERV.some(c => c.clave === cfdi.claveProdServ) && !claveModoOtra) ? cfdi.claveProdServ : 'otra'}
+              onChange={e => { if (e.target.value === 'otra') { setClaveModoOtra(true); } else { setClaveModoOtra(false); setCfdiCampo('claveProdServ', e.target.value); } }}
+              style={{ padding: '9px 11px', border: '1px solid var(--border)', borderRadius: 8, fontSize: 13.5, fontFamily: 'var(--font)', background: '#fff' }}>
+              {CLAVES_PRODSERV.map(c => <option key={c.clave} value={c.clave}>{c.clave + ' · ' + c.desc}</option>)}
+              <option value="otra">Otra clave (la escribo)…</option>
+            </select>
+            {(claveModoOtra || (cfdi.claveProdServ && !CLAVES_PRODSERV.some(c => c.clave === cfdi.claveProdServ))) ? (
+              <>
+                <input value={cfdi.claveProdServ} onChange={e => setCfdiCampo('claveProdServ', e.target.value.replace(/[^0-9]/g, '').slice(0, 8))}
+                  inputMode="numeric" placeholder="Clave de 8 dígitos" style={{ padding: '9px 11px', border: '1px solid var(--border)', borderRadius: 8, fontSize: 13.5, fontFamily: 'var(--font)', marginTop: 6 }} />
+                <span style={{ fontSize: 12, color: 'var(--stone)', marginTop: 2 }}>Verifica esta clave con tu contador.</span>
+              </>
+            ) : null}
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
             <span style={B.label}>Clave de unidad</span>

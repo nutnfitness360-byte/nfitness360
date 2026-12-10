@@ -44,15 +44,16 @@ export const OPCIONES_IVA = [
 // Descripción oficial del SAT de las claves de producto/servicio más usadas en
 // consulta de nutrición/salud, para mostrar la descripción de la clave elegida
 // (que no quede nada sobreentendido). La de nutrición es 85151600.
-export const CLAVES_PRODSERV_DESC = {
-  '85151600': 'Asuntos nutricionales',
-  '85101503': 'Servicios de consultorios médicos',
-  '85121502': 'Consulta de médico de atención primaria',
-  '85121608': 'Servicios de psicología',
-  '85121613': 'Servicios pediátricos',
-};
+export const CLAVES_PRODSERV = [
+  { clave: '85151600', desc: 'Asuntos nutricionales' },
+  { clave: '85101503', desc: 'Servicios de consultorios médicos' },
+  { clave: '85121502', desc: 'Consulta de médico de atención primaria' },
+  { clave: '85121608', desc: 'Servicios de psicología' },
+  { clave: '85121613', desc: 'Servicios pediátricos' },
+];
 export function descClaveProdServ(clave) {
-  return CLAVES_PRODSERV_DESC[String(clave || '').trim()] || '';
+  const c = CLAVES_PRODSERV.find(x => x.clave === String(clave || '').trim());
+  return c ? c.desc : '';
 }
 
 // Valores por defecto de la configuración CFDI (editables en Configuración).
