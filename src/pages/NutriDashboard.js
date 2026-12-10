@@ -50,7 +50,7 @@ function cumpleInfo(fnISO, hoy) {
   return { dias, esHoy: dias === 0, fechaTxt: bd + ' ' + MESES_CORTOS[bm], edadCumple: (by && edadCumple > 0 && edadCumple < 130) ? edadCumple : null };
 }
 // Ventana de "próximos" cumpleaños que se listan (días). Fácil de ajustar.
-const VENTANA_CUMPLE = 30;
+const VENTANA_CUMPLE = 3;
 
 export default function NutriDashboard() {
   const { user, nutriDueno } = useAuth();
