@@ -9,7 +9,7 @@ import { TEMAS_ON, TEMAS, TEMAS_VISIBLES, aplicarTema } from '../utils/temas';
 import { useAuth } from '../context/AuthContext';
 import { MULTI_NUTRI, slugDeNombre, linkNutri, selloDueno, filtroDueno } from '../utils/multiTenant';
 import { PAQUETES_DEFAULT, FAMILIAS } from '../utils/creditos';
-import { CFDI_DEFAULT, CLAVES_UNIDAD, OPCIONES_IVA, REGIMENES_FISCALES } from '../data/catalogosCFDI';
+import { CFDI_DEFAULT, CLAVES_UNIDAD, OPCIONES_IVA, REGIMENES_FISCALES, descClaveProdServ } from '../data/catalogosCFDI';
 import { puede } from '../utils/plan';
 
 // Bloqueo de marca por instancia (definido aquí para no depender de otro archivo):
@@ -906,7 +906,12 @@ export default function Configuracion() {
           <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
             <span style={B.label}>Clave producto/servicio (SAT)</span>
             <input value={cfdi.claveProdServ} onChange={e => setCfdiCampo('claveProdServ', e.target.value.replace(/[^0-9]/g, '').slice(0, 8))}
-              inputMode="numeric" placeholder="85121800" style={{ padding: '9px 11px', border: '1px solid var(--border)', borderRadius: 8, fontSize: 13.5, fontFamily: 'var(--font)' }} />
+              inputMode="numeric" placeholder="85151600" style={{ padding: '9px 11px', border: '1px solid var(--border)', borderRadius: 8, fontSize: 13.5, fontFamily: 'var(--font)' }} />
+            <span style={{ fontSize: 12, color: descClaveProdServ(cfdi.claveProdServ) ? 'var(--gold)' : 'var(--stone)', marginTop: 2, lineHeight: 1.4 }}>
+              {descClaveProdServ(cfdi.claveProdServ)
+                ? ('\u2713 ' + descClaveProdServ(cfdi.claveProdServ))
+                : (cfdi.claveProdServ ? 'Clave no reconocida \u2014 confírmala con tu contador.' : 'La de nutrición es 85151600 \u00b7 Asuntos nutricionales.')}
+            </span>
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
             <span style={B.label}>Clave de unidad</span>
@@ -936,11 +941,6 @@ export default function Configuracion() {
             <span style={B.label}>Código postal del emisor (lugar de expedición)</span>
             <input value={cfdi.lugarExpedicion} onChange={e => setCfdiCampo('lugarExpedicion', e.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
               inputMode="numeric" placeholder="Código postal (5 dígitos)" style={{ padding: '9px 11px', border: '1px solid var(--border)', borderRadius: 8, fontSize: 13.5, fontFamily: 'var(--font)' }} />
-          </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-            <span style={B.label}>Precio de la consulta a facturar (MXN)</span>
-            <input value={cfdi.precioConsulta} onChange={e => setCfdiCampo('precioConsulta', e.target.value.replace(/[^0-9.]/g, ''))}
-              inputMode="decimal" placeholder="Ej. 800" style={{ padding: '9px 11px', border: '1px solid var(--border)', borderRadius: 8, fontSize: 13.5, fontFamily: 'var(--font)' }} />
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 5, gridColumn: '1 / -1' }}>
             <span style={B.label}>Régimen fiscal del emisor</span>

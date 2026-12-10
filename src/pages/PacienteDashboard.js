@@ -369,7 +369,7 @@ function FacturacionView({ email, citas, creditos }) {
       cantidad: 1,
       valorUnitario: rate > 0 ? Math.round((item.importe / (1 + rate)) * 100) / 100 : item.importe,
       descripcion: (cfg.descripcion || 'Consulta de nutrición') + (item.fecha ? ' — ' + item.fecha : ''),
-      claveProdServ: cfg.claveProdServ || '85121800', claveUnidad: cfg.claveUnidad || 'E48', unidad: 'Servicio', ivaCode: cfg.iva || 'exento',
+      claveProdServ: cfg.claveProdServ || '85151600', claveUnidad: cfg.claveUnidad || 'E48', unidad: 'Servicio', ivaCode: cfg.iva || 'exento',
     }];
     setBusyKey(item.key); setMsg(''); setUltima(null);
     try {

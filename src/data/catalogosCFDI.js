@@ -3,17 +3,17 @@
 
 // Régimen fiscal del receptor (los más comunes para pacientes).
 export const REGIMENES_FISCALES = [
+  { clave: '601', nombre: '601 · General de Ley Personas Morales' },
+  { clave: '603', nombre: '603 · Personas Morales con Fines no Lucrativos' },
   { clave: '605', nombre: '605 · Sueldos y salarios e ingresos asimilados' },
-  { clave: '612', nombre: '612 · Personas físicas con actividades empresariales y profesionales' },
-  { clave: '626', nombre: '626 · Régimen Simplificado de Confianza (RESICO)' },
-  { clave: '616', nombre: '616 · Sin obligaciones fiscales' },
-  { clave: '621', nombre: '621 · Incorporación Fiscal' },
   { clave: '606', nombre: '606 · Arrendamiento' },
   { clave: '608', nombre: '608 · Demás ingresos' },
   { clave: '611', nombre: '611 · Ingresos por dividendos' },
+  { clave: '612', nombre: '612 · Personas físicas con actividades empresariales y profesionales' },
   { clave: '614', nombre: '614 · Ingresos por intereses' },
-  { clave: '601', nombre: '601 · General de Ley Personas Morales' },
-  { clave: '603', nombre: '603 · Personas Morales con Fines no Lucrativos' },
+  { clave: '616', nombre: '616 · Sin obligaciones fiscales' },
+  { clave: '621', nombre: '621 · Incorporación Fiscal' },
+  { clave: '626', nombre: '626 · Régimen Simplificado de Confianza (RESICO)' },
 ];
 
 // Uso del CFDI (receptor) — CFDI 4.0.
@@ -41,6 +41,20 @@ export const OPCIONES_IVA = [
   { clave: '16', nombre: '16%' },
 ];
 
+// Descripción oficial del SAT de las claves de producto/servicio más usadas en
+// consulta de nutrición/salud, para mostrar la descripción de la clave elegida
+// (que no quede nada sobreentendido). La de nutrición es 85151600.
+export const CLAVES_PRODSERV_DESC = {
+  '85151600': 'Asuntos nutricionales',
+  '85101503': 'Servicios de consultorios médicos',
+  '85121502': 'Consulta de médico de atención primaria',
+  '85121608': 'Servicios de psicología',
+  '85121613': 'Servicios pediátricos',
+};
+export function descClaveProdServ(clave) {
+  return CLAVES_PRODSERV_DESC[String(clave || '').trim()] || '';
+}
+
 // Valores por defecto de la configuración CFDI (editables en Configuración).
 export const CFDI_DEFAULT = {
   // Interruptor maestro: mientras esté en false, el apartado de Facturación
@@ -50,15 +64,15 @@ export const CFDI_DEFAULT = {
   // Ambiente: false = PRUEBAS (sandbox, no genera factura real). true = PRODUCCIÓN
   // (timbra facturas fiscales reales con las credenciales reales de FEL).
   produccion: false,
-  claveProdServ: '85121800',        // Servicios de nutrición (SAT)
+  claveProdServ: '85151600',        // Asuntos nutricionales (SAT)
   descripcion: 'Consulta de nutrición',
   claveUnidad: 'E48',
-  iva: 'exento',
+  iva: '16',                        // Default 16% (cada nutrióloga lo ajusta)
   precioConsulta: '',               // Importe (MXN) a facturar por consulta. Ej. 800
   // Datos del emisor (Natalia). El nombre debe coincidir EXACTO con su CSD/SAT.
-  emisorNombre: '',                 // Razón social del emisor (sin régimen societario)
-  lugarExpedicion: '',              // Código postal del emisor (lugar de expedición)
-  regimenEmisor: '',
+  emisorNombre: (process.env.REACT_APP_CFDI_EMISOR_NOMBRE || ''),
+  lugarExpedicion: (process.env.REACT_APP_CFDI_CP || ''),
+  regimenEmisor: (process.env.REACT_APP_CFDI_REGIMEN || ''),
   // Retenciones. Dependen del régimen del emisor; normalmente solo aplican
   // cuando el receptor es persona moral.
   retencionAplica: false,
