@@ -2417,9 +2417,28 @@ export function matchFoto(nombre) {
   // platillo. Mejor dejar "Sin foto" para que la nutrióloga suba la correcta
   // (que luego se re-empareja sola por su nombre).
   const top = scored[0];
-  const contentCount = tokens(nombre).length;
-  const fuerte = top.hit >= 2 || top.labelOverlap >= 2 || top.custom === 1;
-  if (contentCount >= 3 && !fuerte) {
+  const contentToks = tokens(nombre);
+  const contentCount = contentToks.length;
+  // Palabra PRINCIPAL del platillo (el TIPO de platillo, no un ingrediente suelto):
+  // casi siempre es la primera palabra de contenido ("Molletes de pavo..." -> "molletes").
+  const headTok = contentToks[0] || '';
+  const headHit = (function () {
+    if (!headTok) return true;
+    const labN = norm(top.it.label);
+    const labJ = labN.replace(/[^a-z0-9]/g, '');
+    if (labN.split(/\s+/).indexOf(headTok) !== -1) return true;
+    if (headTok.length >= 4 && labJ.indexOf(headTok) !== -1) return true;
+    return (top.it.keys || []).some(function (k) {
+      const nk = norm(k);
+      return nk === headTok || (headTok.length >= 4 && (nk.indexOf(headTok) !== -1 || headTok.indexOf(nk) !== -1));
+    });
+  })();
+  // "fuerte" = match confiable. Para evitar la foto de un ingrediente suelto (p. ej.
+  // "molletes de pavo con aguacate" cayendo en una foto de sandwich por compartir
+  // "pavo"+"aguacate"), un match de 2 senales SOLO cuenta si ademas coincide la palabra
+  // PRINCIPAL del platillo. Los uploads y los matches muy fuertes (>=3) pasan igual.
+  const fuerte = top.custom === 1 || top.hit >= 3 || top.labelOverlap >= 3 || ((top.hit >= 2 || top.labelOverlap >= 2) && headHit);
+  if (contentCount >= 2 && !fuerte) {
     // Sin foto propia clara: si el platillo lleva una fruta y existe su foto
     // dedicada, se usa la FRUTA como imagen; si no, se deja "Sin foto".
     if (fotoFruta) return { best: fotoFruta, score: 1, alts: scored.slice(0, 4).map(x => x.it), porFruta: true };
