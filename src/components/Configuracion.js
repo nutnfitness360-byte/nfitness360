@@ -34,6 +34,15 @@ const MP_INST = String(process.env.REACT_APP_MP_INST || 'fitmeal');
 const STRIPE_CONNECT_ON = String(process.env.REACT_APP_STRIPE_CONNECT || '').toLowerCase() === 'true';
 const STRIPE_INST = String(process.env.REACT_APP_STRIPE_INST || process.env.REACT_APP_FB_PROJECT_ID || '').trim();
 
+// Instancia Aretia (demo/showcase): se muestran tarjetas-preview DESHABILITADAS de Stripe/MercadoPago
+// para que los prospectos en prueba vean que podrán conectar sus pasarelas. NO es una white-label con
+// marca propia (Pau/Nataly viven en *.aretia.mx pero tienen BRAND_COLORS + nombre propio → NO son Aretia).
+// Mismo criterio que Topbar/LoginPage.
+const _MB_CFG = (process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase();
+const ES_GENERICA_CFG = ((process.env.REACT_APP_MARCA || '').toLowerCase() === 'generica') || (!!process.env.REACT_APP_BRAND_COLORS && !!_MB_CFG && _MB_CFG !== 'aretia' && _MB_CFG !== 'fitmeal' && _MB_CFG !== 'nutri ale go');
+const ES_NUTRIALEGO_CFG = ((typeof window !== 'undefined' && window.location && window.location.hostname.indexOf('nutrialego') !== -1) || _MB_CFG === 'nutri ale go');
+const ES_ARETIA = !ES_GENERICA_CFG && !ES_NUTRIALEGO_CFG && ((typeof window !== 'undefined' && window.location && (window.location.hostname.indexOf('aretia') !== -1 || window.location.hostname.indexOf('sistemanutricio') !== -1)) || _MB_CFG === 'aretia');
+
 const DIAS_SEMANA = [
   [1, 'Lunes'], [2, 'Martes'], [3, 'Miércoles'], [4, 'Jueves'],
   [5, 'Viernes'], [6, 'Sábado'], [0, 'Domingo'],
@@ -888,10 +897,10 @@ export default function Configuracion() {
       )}
       </Seccion>
 
-      {(((ES_FITMEAL || STRIPE_CONNECT_ON) && esAdmin) || factOn) && (
+      {(((ES_FITMEAL || STRIPE_CONNECT_ON) && esAdmin) || ES_ARETIA || factOn) && (
         <Seccion
-          titulo={((ES_FITMEAL || STRIPE_CONNECT_ON) && esAdmin && factOn) ? 'Cobros y facturación' : (factOn ? 'Facturación' : 'Cobros')}
-          n={((ES_FITMEAL || STRIPE_CONNECT_ON) && esAdmin ? 1 : 0) + (factOn ? 1 : 0)}>
+          titulo={((((ES_FITMEAL || STRIPE_CONNECT_ON) && esAdmin) || ES_ARETIA) && factOn) ? 'Cobros y facturación' : (factOn ? 'Facturación' : 'Cobros')}
+          n={(((ES_FITMEAL || STRIPE_CONNECT_ON) && esAdmin ? 1 : 0) + (ES_ARETIA ? 2 : 0)) + (factOn ? 1 : 0)}>
       {ES_FITMEAL && esAdmin && (
         <div className="card" style={{ maxWidth: 760 }}>
           <div className="card-title">Cobros con MercadoPago</div>
@@ -916,6 +925,36 @@ export default function Configuracion() {
           )}
           {mpMsg ? <span style={{ fontSize: 12.5, color: 'var(--stone)', display: 'block', marginTop: 12 }}>{mpMsg}</span> : null}
         </div>
+      )}
+      {ES_ARETIA && (
+        <>
+        <div style={{ fontSize: 12.5, color: 'var(--stone)', marginBottom: 14, lineHeight: 1.5, maxWidth: 760 }}>
+          Conecta tu pasarela de pago para cobrar consultas y paquetes en línea; el dinero llega
+          <b> directo a tu cuenta</b>. En esta demo es solo una vista previa; en tu propia instancia el botón queda activo.
+        </div>
+        <div className="card" style={{ maxWidth: 760 }}>
+          <div className="card-title">Cobros con Stripe</div>
+          <div style={{ fontSize: 12.5, color: 'var(--stone)', marginBottom: 16, lineHeight: 1.5 }}>
+            Conecta tu cuenta de Stripe para cobrar consultas y paquetes en línea. El dinero llega
+            directo a tu cuenta de Stripe. Solo necesitas conectarla una vez.
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span style={{ ...H.pill, background: '#F4F1EC', color: 'var(--stone)' }}>Vista previa</span>
+            <button style={{ ...B.primary, opacity: 0.5, cursor: 'not-allowed' }} disabled title="Se conecta desde tu propia instancia">Conectar Stripe</button>
+          </div>
+        </div>
+        <div className="card" style={{ maxWidth: 760 }}>
+          <div className="card-title">Cobros con MercadoPago</div>
+          <div style={{ fontSize: 12.5, color: 'var(--stone)', marginBottom: 16, lineHeight: 1.5 }}>
+            Conecta tu cuenta de MercadoPago para cobrar consultas y paquetes en línea. El dinero llega
+            directo a tu cuenta de MercadoPago. Solo necesitas conectarla una vez.
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span style={{ ...H.pill, background: '#F4F1EC', color: 'var(--stone)' }}>Vista previa</span>
+            <button style={{ ...B.primary, opacity: 0.5, cursor: 'not-allowed' }} disabled title="Se conecta desde tu propia instancia">Conectar MercadoPago</button>
+          </div>
+        </div>
+        </>
       )}
       {STRIPE_CONNECT_ON && esAdmin && (
         <div className="card" style={{ maxWidth: 760 }}>
