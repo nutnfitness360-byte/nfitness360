@@ -29,6 +29,11 @@ const COBROS_ON = puede('cobros');
 const MP_BROKER_URL = String(process.env.REACT_APP_BROKER_URL || 'https://mp-broker.vercel.app').replace(/\/+$/, '');
 const MP_INST = String(process.env.REACT_APP_MP_INST || 'fitmeal');
 
+// Stripe Connect self-service — opt-in por instancia (REACT_APP_STRIPE_CONNECT=true).
+// Mismo broker; el `inst` es el projectId de Firebase de la instancia (estable y único).
+const STRIPE_CONNECT_ON = String(process.env.REACT_APP_STRIPE_CONNECT || '').toLowerCase() === 'true';
+const STRIPE_INST = String(process.env.REACT_APP_STRIPE_INST || process.env.REACT_APP_FB_PROJECT_ID || '').trim();
+
 const DIAS_SEMANA = [
   [1, 'Lunes'], [2, 'Martes'], [3, 'Miércoles'], [4, 'Jueves'],
   [5, 'Viernes'], [6, 'Sábado'], [0, 'Domingo'],
@@ -190,6 +195,41 @@ export default function Configuracion() {
       }
     } catch (_) { /* no-op */ }
     cargarEstadoMp();
+  }, [esAdmin]);
+
+  // --- Cobros Stripe Connect (self-service, solo admin) ---
+  const [stEstado, setStEstado] = useState(null);   // null = cargando; {conectado, pendiente, account_id}
+  const [stMsg, setStMsg] = useState('');
+  const cargarEstadoStripe = async () => {
+    try {
+      const r = await fetch(MP_BROKER_URL + '/api/stripe/status?inst=' + encodeURIComponent(STRIPE_INST), { cache: 'no-store' });
+      const d = await r.json();
+      setStEstado(d && typeof d.conectado === 'boolean' ? d : { conectado: false });
+    } catch (_) { setStEstado({ conectado: false, error: true }); }
+  };
+  const conectarStripe = () => {
+    let ret;
+    try { const u = new URL(window.location.href); u.searchParams.delete('stripe'); ret = u.toString(); }
+    catch (_) { ret = window.location.origin; }
+    window.location.href = MP_BROKER_URL + '/api/stripe/start?inst=' + encodeURIComponent(STRIPE_INST) + '&return=' + encodeURIComponent(ret);
+  };
+  useEffect(() => {
+    if (!(STRIPE_CONNECT_ON && esAdmin && STRIPE_INST)) return;
+    try {
+      const m = window.location.href.match(/[?&]stripe=(ok|pending|error)/);
+      if (m) {
+        setStMsg(m[1] === 'ok'
+          ? '¡Stripe conectado! Ya puedes cobrar en línea.'
+          : m[1] === 'pending'
+            ? 'Tu cuenta de Stripe quedó incompleta. Vuelve a conectar y termina los datos para poder cobrar.'
+            : 'No se pudo conectar Stripe. Vuelve a intentarlo.');
+        const limpio = window.location.href
+          .replace(/([?&])stripe=(ok|pending|error)(&|$)/, (mm, pre, v, post) => post === '&' ? pre : '')
+          .replace(/[?&]$/, '');
+        window.history.replaceState({}, '', limpio);
+      }
+    } catch (_) { /* no-op */ }
+    cargarEstadoStripe();
   }, [esAdmin]);
 
   // --- Nutriólogas del equipo (multi-inquilino, solo admin) ---
@@ -848,10 +888,10 @@ export default function Configuracion() {
       )}
       </Seccion>
 
-      {((ES_FITMEAL && esAdmin) || factOn) && (
+      {(((ES_FITMEAL || STRIPE_CONNECT_ON) && esAdmin) || factOn) && (
         <Seccion
-          titulo={(ES_FITMEAL && esAdmin && factOn) ? 'Cobros y facturación' : (factOn ? 'Facturación' : 'Cobros')}
-          n={(ES_FITMEAL && esAdmin ? 1 : 0) + (factOn ? 1 : 0)}>
+          titulo={((ES_FITMEAL || STRIPE_CONNECT_ON) && esAdmin && factOn) ? 'Cobros y facturación' : (factOn ? 'Facturación' : 'Cobros')}
+          n={((ES_FITMEAL || STRIPE_CONNECT_ON) && esAdmin ? 1 : 0) + (factOn ? 1 : 0)}>
       {ES_FITMEAL && esAdmin && (
         <div className="card" style={{ maxWidth: 760 }}>
           <div className="card-title">Cobros con MercadoPago</div>
@@ -875,6 +915,36 @@ export default function Configuracion() {
             </div>
           )}
           {mpMsg ? <span style={{ fontSize: 12.5, color: 'var(--stone)', display: 'block', marginTop: 12 }}>{mpMsg}</span> : null}
+        </div>
+      )}
+      {STRIPE_CONNECT_ON && esAdmin && (
+        <div className="card" style={{ maxWidth: 760 }}>
+          <div className="card-title">Cobros con Stripe</div>
+          <div style={{ fontSize: 12.5, color: 'var(--stone)', marginBottom: 16, lineHeight: 1.5 }}>
+            Conecta tu cuenta de Stripe para cobrar consultas y paquetes en línea. El dinero llega
+            directo a tu cuenta de Stripe. Solo necesitas conectarla una vez.
+          </div>
+
+          {stEstado === null ? (
+            <div style={{ fontSize: 13, color: 'var(--stone)' }}>Comprobando conexión…</div>
+          ) : stEstado.conectado ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span style={{ ...H.pill, background: '#E8F0EA', color: '#3E6B52' }}>Conectado ✓</span>
+              <button style={B.ghost} onClick={conectarStripe}>Volver a conectar</button>
+            </div>
+          ) : stEstado.pendiente ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span style={{ ...H.pill, background: '#FBF6EC', color: '#8A6D3B' }}>Falta terminar</span>
+              <span style={{ fontSize: 12.5, color: 'var(--stone)' }}>Tu cuenta quedó a medias; termina los datos para poder cobrar.</span>
+              <button style={B.primary} onClick={conectarStripe}>Continuar en Stripe</button>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span style={{ ...H.pill, background: '#FBF4EF', color: 'var(--danger, #B0593F)' }}>Sin conectar</span>
+              <button style={B.primary} onClick={conectarStripe}>Conectar Stripe</button>
+            </div>
+          )}
+          {stMsg ? <span style={{ fontSize: 12.5, color: 'var(--stone)', display: 'block', marginTop: 12 }}>{stMsg}</span> : null}
         </div>
       )}
       {factOn && (
