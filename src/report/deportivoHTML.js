@@ -77,7 +77,7 @@ const cornerBlock = (perfil) => {
   </tr></table>`;
 };
 
-// Bandera a cuadros (fuera del círculo de meta), como tabla b/n: robusta en el convertidor.
+// Bandera a cuadros (marca de meta): tabla b/n con borde exterior limpio, cuadros cuadrados.
 const banderaCuadros = () => {
   let filas = '';
   for (let r = 0; r < 3; r++) {
@@ -88,8 +88,7 @@ const banderaCuadros = () => {
     }
     filas += `<tr>${celdas}</tr>`;
   }
-  return `<table class="flag"><tr><td class="fpole" rowspan="1"></td></tr></table>
-    <table class="flagbody">${filas}</table>`;
+  return `<table class="flagbody">${filas}</table>`;
 };
 
 // Una estación de la línea de tiempo (columna): círculo (km grande + tiempo chico), imagen, textos.
@@ -169,15 +168,20 @@ function stTextTL(e) {
 // Gotas de hidratación entre dos estaciones (forma de gota = triángulo + círculo, sin transform).
 function dropGapTL(a, b, freq, cant) {
   const t1 = estMin_(a), t2 = estMin_(b);
+  let drops = '';
   if (freq > 0 && t1 != null && t2 != null && t2 > t1) {
     const items = [];
     for (let k = Math.floor(t1 / freq) + 1; k * freq < t2; k++) {
       const tm = k * freq;
       items.push(`<td class="dk"><div class="dtt">${fmtHM_(tm)}</div><div class="drop"><div class="droptip"></div><div class="dropball"></div></div>${cant ? `<div class="dvv">${cant}</div>` : ''}</td>`);
     }
-    if (items.length) return `<td class="tlg"><table class="dks"><tr>${items.join('')}</tr></table></td>`;
+    if (items.length) drops = `<table class="dks"><tr>${items.join('')}</tr></table>`;
   }
-  return `<td class="tlg"></td>`;
+  // Contenido libre entre estaciones (texto + imagen opcional), guardado en la estación previa.
+  const gImg = (a && a.gapImg) ? `<img src="${esc(a.gapImg)}" class="gapimg"/>` : '';
+  const gTxt = (a && a.gapNota) ? `<div class="gaptxt">${esc(a.gapNota)}</div>` : '';
+  const free = (gImg || gTxt) ? `<div class="gapfree">${gImg}${gTxt}</div>` : '';
+  return `<td class="tlg">${drops}${free}</td>`;
 }
 
 // ---------------- Página de DISTANCIA (dashboard) ----------------
@@ -185,9 +189,11 @@ function paginaDistancia(comp, p, perfil) {
   const ests = Array.isArray(p.estaciones) ? p.estaciones : [];
   const _freq = parseInt(p.hidFreq, 10);
   const _cant = p.hidCantidad ? esc(p.hidCantidad) : '';
+  // La meta (bandera) va en la estación marcada esMeta; si ninguna, en la última (compat).
+  const metaIdx = (() => { const mi = ests.findIndex(e => e && e.esMeta); return mi >= 0 ? mi : ests.length - 1; })();
   const circRow = [], arrRow = [], txtRow = [];
   ests.forEach((e, i) => {
-    const esMeta = i === ests.length - 1;
+    const esMeta = i === metaIdx;
     circRow.push(circCeldaTL(e, esMeta));
     const txt = stTextTL(e);
     arrRow.push(`<td class="tlc">${txt ? '<div class="darr">&#9660;</div>' : ''}</td>`);
@@ -212,17 +218,19 @@ function paginaDistancia(comp, p, perfil) {
       ${objExtra ? `<div class="dobjx">${objExtra}</div>` : ''}
     </div>`;
 
-  // Panel 2 — Cena previa.
+  // Panel 2 — Cena previa (+ equivalencias).
   const panelCena = `<div class="dpanel">
       <span class="phead">CENA PREVIA <span class="tag">PM</span></span>
       <div class="pbody">${p.cenaPrevia ? esc(p.cenaPrevia) + (p.electrolitos ? ' · electrolitos' : '') : '—'}</div>
+      ${p.cenaEquiv ? `<div class="pequiv"><b>Equivalencias:</b> ${esc(p.cenaEquiv)}</div>` : ''}
     </div>`;
 
-  // Panel 3 — Antes de la distancia.
-  const antes = [p.preWorkout ? esc(p.preWorkout) : '', p.bebida ? ('Bebida: ' + esc(p.bebida)) : ''].filter(Boolean).join(' · ');
+  // Panel 3 — Antes de la distancia. La bebida va en su propia línea (no pegada a la comida).
   const panelAntes = `<div class="dpanel">
       <span class="phead">ANTES DE LA DISTANCIA <span class="tag">AM</span></span>
-      <div class="pbody">${antes || '—'}</div>
+      <div class="pbody">${(p.preWorkout || p.bebida)
+      ? `${p.preWorkout ? esc(p.preWorkout) : ''}${p.bebida ? `<div class="pbebida"><b>Bebida:</b> ${esc(p.bebida)}</div>` : ''}`
+      : '—'}</div>
     </div>`;
 
   // Panel 4 — Hidratación dividida en antes / durante / después, con imagen en cada una.
@@ -375,7 +383,12 @@ body{font-family:'Montserrat','Helvetica Neue',Arial,sans-serif;color:${INK};-we
 .tc{vertical-align:top;width:23.5%;}
 .tc1{width:29.5%;}
 .tchid{width:24%;}
-.dpanel{background:#fff;border:0.5px solid ${LINE};border-radius:10px;padding:9px 11px;height:118px;overflow:hidden;}
+.dpanel{background:#fff;border:0.5px solid ${LINE};border-radius:10px;padding:9px 11px;min-height:118px;}
+.pbebida{margin-top:5px;}
+.pequiv{margin-top:5px;font-size:9.5px;color:${ACCENT};font-weight:600;}
+.gapfree{margin:5px auto 0;text-align:center;max-width:120px;}
+.gapimg{max-width:52px;max-height:52px;display:block;margin:0 auto 2px;border-radius:6px;}
+.gaptxt{font-size:8px;color:${SOFT};line-height:1.25;}
 .dpanel.dobj{background:${ACCENT};border-color:${ACCENT};}
 .phead{display:block;font-weight:800;color:${STONE};letter-spacing:0.5px;font-size:8.5px;margin-bottom:4px;text-transform:uppercase;}
 .dobj .phead{color:#fff;opacity:0.9;}
@@ -431,13 +444,11 @@ body{font-family:'Montserrat','Helvetica Neue',Arial,sans-serif;color:${INK};-we
 .caf{display:inline-block;font-size:8px;font-weight:700;color:${META};border:0.5px solid ${META};border-radius:999px;padding:1px 7px;}
 .enota{margin-top:2px;color:${STONE};}
 
-/* Bandera a cuadros (fuera del círculo) */
-.metawrap .flag{margin:0 auto;border-collapse:collapse;}
-.fpole{width:3px;height:0;background:${INK};}
-.flagbody{margin:0 auto 3px;border-collapse:collapse;}
-.flagbody td{width:9px;height:8px;padding:0;}
+/* Bandera a cuadros (marca de meta) — borde exterior limpio, cuadros cuadrados, sin bordes por celda */
+.flagbody{margin:0 auto 4px;border-collapse:collapse;border:1.5px solid ${INK};background:#fff;}
+.flagbody td{width:9px;height:9px;padding:0;line-height:0;font-size:0;}
 .fq-b{background:${INK};}
-.fq-w{background:#fff;border:0.5px solid ${INK};}
+.fq-w{background:#fff;}
 
 .ppost{font-size:10px;color:${SOFT};margin-top:6mm;}
 .pnota{font-size:9.5px;color:${STONE};margin-top:5px;}

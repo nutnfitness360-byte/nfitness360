@@ -27,10 +27,10 @@ const IA_ILIMITADA = !Number.isFinite(IA_LIMITE);
 const _numIA = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
 function mesActualIA() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
 
-const nuevaEstacion = () => ({ punto: '', puntoSub: '', hidratacion: '', suplemento: '', marca: '', cantidad: '', cafeina: '', notas: '', img: '' });
+const nuevaEstacion = () => ({ punto: '', puntoSub: '', hidratacion: '', suplemento: '', marca: '', cantidad: '', cafeina: '', notas: '', img: '', esMeta: false, gapNota: '', gapImg: '' });
 const nuevaDistancia = () => ({
   tipo: 'distancia', titulo: '', eje: 'km',
-  cenaPrevia: '', electrolitos: false,
+  cenaPrevia: '', cenaEquiv: '', electrolitos: false,
   preWorkout: '', bebida: '', hidratacion: '', nadaNuevo: false,
   hidrAntes: '', hidrDurante: '', hidrDespues: '', imgHidrAntes: '', imgHidrDurante: '', imgHidrDespues: '',
   rehidratar: '', reponer: '', reparar: '',
@@ -165,6 +165,14 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
   const setPagina = (i, patch) => { setPaginas(ps => ps.map((p, k) => k === i ? { ...p, ...patch } : p)); marcarSucio(); };
   const addDistancia = () => { setPaginas(ps => [...ps, nuevaDistancia()]); marcarSucio(); };
   const addCarga = () => { setPaginas(ps => [...ps, nuevaCarga()]); marcarSucio(); };
+  // Borra TODO lo que está en el editor y deja un plan nuevo en blanco (lo guardado NO se borra hasta dar Guardar).
+  const nuevoPlan = () => {
+    if (!window.confirm('Esto borra TODO el plan que ves en pantalla (competencia, distancias, estaciones, hidratación, etc.) y empieza uno nuevo en blanco. Lo que ya está guardado no se borra hasta que des Guardar. ¿Continuar?')) return;
+    setComp({ nombre: '', modalidad: '', fecha: '', objetivo: '' });
+    setPaginas([nuevaDistancia()]);
+    setPdfLink(''); setMsg('Plan nuevo en blanco. Llénalo y dale Guardar.');
+    marcarSucio();
+  };
   const removePagina = (i) => {
     if (!window.confirm('¿Quitar esta página del plan?')) return;
     setPaginas(ps => ps.filter((_, k) => k !== i)); marcarSucio();
@@ -183,6 +191,14 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
       if (k !== pi) return p;
       const est = (p.estaciones || []).map((e, m) => m === ei ? { ...e, ...patch } : e);
       return { ...p, estaciones: est };
+    }));
+    marcarSucio();
+  };
+  // Marca UNA estación como meta (bandera); desmarca las demás de esa página.
+  const setMetaEstacion = (pi, ei, val) => {
+    setPaginas(ps => ps.map((p, k) => k !== pi ? p : {
+      ...p,
+      estaciones: (p.estaciones || []).map((e, m) => ({ ...e, esMeta: val ? (m === ei) : (m === ei ? false : !!e.esMeta) }))
     }));
     marcarSucio();
   };
@@ -237,7 +253,7 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
     const metaPunto = p.eje === 'km'
       ? (p.distancia_km ? (p.distancia_km + 'K') : (p.titulo || 'Meta'))
       : (r.resumen && r.resumen.duracion_min ? fmtMin(r.resumen.duracion_min) : (p.titulo || 'Meta'));
-    const meta = { punto: metaPunto, puntoSub: '', hidratacion: '', suplemento: '', marca: '', cantidad: '', cafeina: '', notas: '', img: '' };
+    const meta = { punto: metaPunto, puntoSub: '', hidratacion: '', suplemento: '', marca: '', cantidad: '', cafeina: '', notas: '', img: '', esMeta: true };
     setPagina(pi, { estaciones: [salida, ...tomas, meta] });
     const s = r.resumen;
     const cargar = (s.productos || []).map(x => x.unidades + '× ' + x.nombre).join(', ');
@@ -286,7 +302,7 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
     });
     const salida = { punto: '0', puntoSub: 'salida', hidratacion: (p.bebida || ''), suplemento: '', marca: '', cantidad: '', cafeina: '', notas: '', img: '' };
     const metaPunto = p.eje === 'km' ? (p.distancia_km ? (p.distancia_km + 'K') : (p.titulo || 'Meta')) : (r.resumen && r.resumen.duracion_min ? fmtMin(r.resumen.duracion_min) : (p.titulo || 'Meta'));
-    const meta = { punto: metaPunto, puntoSub: '', hidratacion: '', suplemento: '', marca: '', cantidad: '', cafeina: '', notas: '', img: '' };
+    const meta = { punto: metaPunto, puntoSub: '', hidratacion: '', suplemento: '', marca: '', cantidad: '', cafeina: '', notas: '', img: '', esMeta: true };
     const estacionesBase = [salida, ...tomas, meta];
     setIaBusy(true);
     setCalcMsg(m => ({ ...m, [pi]: 'Ajustando con IA…' }));
@@ -324,6 +340,11 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
   const cargarImagenPagina = async (pi, key, file) => {
     if (!file || !/^image\//.test(file.type || '')) { setMsg('Ese archivo no es una imagen.'); return; }
     try { const dataUrl = await comprimirImagen(file); setPagina(pi, { [key]: dataUrl }); setMsg(''); }
+    catch (e) { setMsg('No se pudo cargar la imagen.'); }
+  };
+  const cargarImagenEstKey = async (pi, ei, key, file) => {
+    if (!file || !/^image\//.test(file.type || '')) { setMsg('Ese archivo no es una imagen.'); return; }
+    try { const dataUrl = await comprimirImagen(file); setEstacion(pi, ei, { [key]: dataUrl }); setMsg(''); }
     catch (e) { setMsg('No se pudo cargar la imagen.'); }
   };
 
@@ -494,6 +515,9 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
                 <Field label="Cena previa (PM)" full>
                   <textarea style={S.area} rows={2} value={p.cenaPrevia} onChange={e => setPagina(pi, { cenaPrevia: e.target.value })} placeholder="Rica en carbos, sin grasa, poca verdura y proteína…" />
                 </Field>
+                <Field label="Equivalencias (cena)" full>
+                  <input style={S.input} value={p.cenaEquiv || ''} onChange={e => setPagina(pi, { cenaEquiv: e.target.value })} placeholder="Ej. 5 cereales · 2 proteínas · 1 fruta" />
+                </Field>
               </div>
               <label style={S.check}>
                 <input type="checkbox" checked={!!p.electrolitos} onChange={e => setPagina(pi, { electrolitos: e.target.checked })} /> Incluir electrolitos en la cena previa
@@ -564,6 +588,9 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
                     </Field>
                   </div>
                   <Field label="Notas" full><input style={S.input} value={est.notas} onChange={e => setEstacion(pi, ei, { notas: e.target.value })} placeholder="5 min antes de empezar, etc." /></Field>
+                  <label style={{ ...S.check, marginTop: 6 }}>
+                    <input type="checkbox" checked={!!est.esMeta} onChange={e => setMetaEstacion(pi, ei, e.target.checked)} /> 🏁 Esta estación es la <b>&nbsp;meta&nbsp;</b> (aquí va la bandera)
+                  </label>
 
                   {/* Imagen del producto: arrastrar o cargar */}
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginTop: 8, flexWrap: 'wrap' }}>
@@ -588,6 +615,24 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
                     </div>
                     <button style={S.rmLine} onClick={() => removeEstacion(pi, ei)}>Quitar estación</button>
                   </div>
+                  {ei < (p.estaciones || []).length - 1 && (
+                    <div style={{ marginTop: 8, borderTop: '1px dashed var(--border)', paddingTop: 8 }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--stone)', marginBottom: 6 }}>Entre esta estación y la siguiente (opcional)</div>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+                        {est.gapImg ? (
+                          <div style={{ position: 'relative' }}>
+                            <img src={est.gapImg} alt="entre estaciones" style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 8, border: '0.5px solid var(--border)' }} />
+                            <button style={S.thumbX} title="Quitar imagen" onClick={() => setEstacion(pi, ei, { gapImg: '' })}>×</button>
+                          </div>
+                        ) : (
+                          <label style={{ width: 56, height: 56, border: '1px dashed var(--gold)', borderRadius: 8, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0, fontSize: 18, color: 'var(--stone)' }}>
+                            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => cargarImagenEstKey(pi, ei, 'gapImg', e.target.files && e.target.files[0])} />＋
+                          </label>
+                        )}
+                        <input style={{ ...S.input, flex: 1, minWidth: 180 }} value={est.gapNota || ''} onChange={e => setEstacion(pi, ei, { gapNota: e.target.value })} placeholder="Nota libre que va en el hueco (opcional)" />
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
               <button style={S.addChip} onClick={() => addEstacion(pi)}>＋ Agregar estación</button>
@@ -655,6 +700,7 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6, marginBottom: 14 }}>
         <button style={S.addBtn} onClick={addDistancia}>＋ Distancia</button>
         <button style={S.addBtn} onClick={addCarga}>＋ Carga de carbos</button>
+        <button style={{ ...S.addBtn, borderColor: 'var(--danger)', color: 'var(--danger)' }} onClick={nuevoPlan} title="Borra lo que está en pantalla y empieza un plan nuevo en blanco">↺ Borrar todo / Nuevo</button>
       </div>
 
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
