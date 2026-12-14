@@ -83,6 +83,7 @@ function volSesion(ses) {
   }, 0);
 }
 // Tarjetas del registro guardado (una por sesión): tabla de series, volumen y progreso vs. la sesión anterior.
+const EQUIPO_LABEL = { barra: 'Barra', mancuerna: 'Mancuerna', maquina: 'Máquina' };
 function TarjetasRegistro({ sesiones, titulo }) {
   if (!sesiones || !sesiones.length) return null;
   const hdr = { fontSize: 9, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--stone)', fontWeight: 700 };
@@ -104,6 +105,12 @@ function TarjetasRegistro({ sesiones, titulo }) {
               <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--dark)', textTransform: 'capitalize' }}>{fmtFechaReg(ses.fecha)}</span>
               {badge && <span style={{ fontSize: 10, fontWeight: 700, color: badge.c, background: badge.bg, border: '1px solid ' + badge.bd, borderRadius: 20, padding: '3px 9px' }}>{badge.t}</span>}
             </div>
+            {(ses.equipo || ses.variante) && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                {ses.equipo && <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--dark)', background: 'var(--accent2-soft)', border: '1px solid var(--border)', borderRadius: 20, padding: '3px 9px' }}>🏋️ {EQUIPO_LABEL[ses.equipo] || ses.equipo}</span>}
+                {ses.variante && <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--dark)', background: 'var(--accent2-soft)', border: '1px solid var(--border)', borderRadius: 20, padding: '3px 9px' }}>🔁 {(ses.variante.nombre || ses.variante)}</span>}
+              </div>
+            )}
             <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 1fr', rowGap: 4, columnGap: 10, fontSize: 12.5 }}>
               <div style={hdr}>Serie</div><div style={hdr}>Peso</div><div style={hdr}>Reps</div>
               {(ses.series || []).map((s, k) => (
@@ -140,6 +147,7 @@ export default function RutinaEntrenamiento({ patient, onBack, onGuardChange }) 
   const [historial, setHistorial] = useState([]);     // rutinas aprobadas anteriores
   const [verHist, setVerHist] = useState(null);       // snapshot de historial abierto (solo lectura)
   const [registros, setRegistros] = useState({});     // registro del paciente (lo que levantó), solo lectura
+  const [notasPac, setNotasPac] = useState({});        // notas del paciente por ejercicio (solo lectura)
   const cargadoRef = useRef(false);
   const dirtyRef = useRef(false);
 
@@ -191,7 +199,8 @@ export default function RutinaEntrenamiento({ patient, onBack, onGuardChange }) 
     return onSnapshot(doc(db, 'registrosRutina', patient.id), snap => {
       const d = snap.exists() ? snap.data() : {};
       setRegistros(d.porEjercicio || {});
-    }, () => setRegistros({}));
+      setNotasPac(d.notas || {});
+    }, () => { setRegistros({}); setNotasPac({}); });
   }, [patient]);
 
   const marcarSucio = () => { dirtyRef.current = true; };
@@ -498,6 +507,12 @@ export default function RutinaEntrenamiento({ patient, onBack, onGuardChange }) 
               <Field label="Indicación (cómo hacerlo)" full><textarea style={S.area} rows={2} value={e.cue || ''} onChange={ev => setEj(editSheet.di, editSheet.ei, { cue: ev.target.value })} /></Field>
               <button style={S.swapBtn} onClick={() => { setPicker({ modo: 'swap', di: editSheet.di, ei: editSheet.ei, musculo: e.musculo || (catMusculos[0] || ''), q: '' }); }}>🔁 Cambiar ejercicio</button>
               <button style={S.delBtn} onClick={() => quitarEj(editSheet.di, editSheet.ei)}>🗑️ Quitar ejercicio</button>
+              {notasPac[e.id] && (
+                <div style={{ marginTop: 14, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+                  <div style={S.label}>Nota del paciente</div>
+                  <div style={{ background: 'var(--accent2-soft)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px', fontSize: 13, lineHeight: 1.5, color: 'var(--dark)', whiteSpace: 'pre-wrap' }}>{notasPac[e.id]}</div>
+                </div>
+              )}
               {registros[e.id] && registros[e.id].length > 0 && (
                 <div style={{ marginTop: 14, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
                   <div style={S.label}>Registro del paciente (lo que ha levantado)</div>

@@ -508,6 +508,7 @@ const nFilasSerie = (v) => {
 const filasVacias = (n) => Array.from({ length: n }, () => ({ peso: '', reps: '' }));
 
 // Tarjetas del registro guardado (una por sesión): tabla de series, volumen y progreso vs. la sesión anterior.
+const EQUIPO_LABEL = { barra: 'Barra', mancuerna: 'Mancuerna', maquina: 'Máquina' };
 function TarjetasRegistro({ sesiones, titulo }) {
   if (!sesiones || !sesiones.length) return null;
   const hdr = { fontSize: 9, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--stone)', fontWeight: 700 };
@@ -529,6 +530,12 @@ function TarjetasRegistro({ sesiones, titulo }) {
               <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--dark)', textTransform: 'capitalize' }}>{fmtFechaReg(ses.fecha)}</span>
               {badge && <span style={{ fontSize: 10, fontWeight: 700, color: badge.c, background: badge.bg, border: '1px solid ' + badge.bd, borderRadius: 20, padding: '3px 9px' }}>{badge.t}</span>}
             </div>
+            {(ses.equipo || ses.variante) && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                {ses.equipo && <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--dark)', background: 'var(--accent2-soft)', border: '1px solid var(--border)', borderRadius: 20, padding: '3px 9px' }}>🏋️ {EQUIPO_LABEL[ses.equipo] || ses.equipo}</span>}
+                {ses.variante && <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--dark)', background: 'var(--accent2-soft)', border: '1px solid var(--border)', borderRadius: 20, padding: '3px 9px' }}>🔁 {(ses.variante.nombre || ses.variante)}</span>}
+              </div>
+            )}
             <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 1fr', rowGap: 4, columnGap: 10, fontSize: 12.5 }}>
               <div style={hdr}>Serie</div><div style={hdr}>Peso</div><div style={hdr}>Reps</div>
               {(ses.series || []).map((s, k) => (
@@ -561,9 +568,20 @@ export default function PacienteDashboard() {
   const [rutina, setRutina] = useState(null);     // rutina de entrenamiento aprobada
   const [rutDia, setRutDia] = useState(0);         // día activo en "Mi rutina"
   const [rutEj, setRutEj] = useState(null);        // ejercicio abierto en el modal
+  const [rutEjDragY, setRutEjDragY] = useState(0);         // arrastre vertical del modal para cerrarlo
+  const rutEjModalRef = useRef(null);                      // nodo del modal (para leer scrollTop)
+  const rutEjDragRef = useRef({ startY: 0, dy: 0, canClose: false, dragging: false });
   const [catRut, setCatRut] = useState(null);      // mapa id -> imágenes del catálogo
   const [registros, setRegistros] = useState({});  // porEjercicio: { id: [{fecha, series:[{peso,reps}]}] }
   const [nuevoReg, setNuevoReg] = useState([{ peso: '', reps: '' }]);  // captura de hoy
+  const [notas, setNotas] = useState({});          // notas del paciente por ejercicio
+  const [notaEdit, setNotaEdit] = useState('');    // borrador de la nota del ejercicio abierto
+  const [notaMsg, setNotaMsg] = useState('');      // aviso al guardar la nota
+  const [catFull, setCatFull] = useState([]);      // catálogo completo [{id,nombre,musculo,equipo,imgs}]
+  const [equipoSel, setEquipoSel] = useState('');  // equipo usado en la sesión (opcional)
+  const [varianteSel, setVarianteSel] = useState(null); // ejercicio sustituto (opcional)
+  const [varPicker, setVarPicker] = useState(false);    // abrir buscador de variante
+  const [varQ, setVarQ] = useState('');            // texto de búsqueda de la variante
   const [citas, setCitas] = useState([]);
   const [expediente, setExpediente] = useState(null);
   const [creditos, setCreditos] = useState({ lotes: [], usos: [] });
@@ -849,11 +867,12 @@ export default function PacienteDashboard() {
   // Mi registro de entrenamiento (lo que levanté): un solo doc propio (por id de paciente).
   useEffect(() => {
     if (!RUTINA_ON) return undefined;
-    if (!expediente || !expediente.id) { setRegistros({}); return undefined; }
+    if (!expediente || !expediente.id) { setRegistros({}); setNotas({}); return undefined; }
     return onSnapshot(doc(db, 'registrosRutina', expediente.id), snap => {
       const d = snap.exists() ? snap.data() : {};
       setRegistros(d.porEjercicio || {});
-    }, () => setRegistros({}));
+      setNotas(d.notas || {});
+    }, () => { setRegistros({}); setNotas({}); });
   }, [expediente]);
   const guardarRegistro = async () => {
     if (!RUTINA_ON || !expediente || !expediente.id || !rutEj) return;
@@ -861,7 +880,8 @@ export default function PacienteDashboard() {
     if (!limpio.length) return;
     const hoy = new Date().toISOString().slice(0, 10);
     const prev = (registros[rutEj.id] || []);
-    const arr = [{ fecha: hoy, series: limpio }, ...prev].slice(0, 30);
+    const extra = {}; if (equipoSel) extra.equipo = equipoSel; if (varianteSel) extra.variante = varianteSel;
+    const arr = [{ fecha: hoy, series: limpio, ...extra }, ...prev].slice(0, 30);
     try {
       await setDoc(doc(db, 'registrosRutina', expediente.id), {
         correo: (user.email || '').toLowerCase(),
@@ -869,8 +889,50 @@ export default function PacienteDashboard() {
         porEjercicio: { ...registros, [rutEj.id]: arr },
         actualizado: Date.now(),
       }, { merge: true });
-      setNuevoReg(filasVacias(nFilasSerie(rutEj.series)));
+      setNuevoReg(filasVacias(nFilasSerie(rutEj.series))); setEquipoSel(''); setVarianteSel(null); setVarPicker(false); setVarQ('');
     } catch (e) { /* silencioso */ }
+  };
+  // Guardar la nota del ejercicio abierto (se guarda en el mismo doc; la ve la nutrióloga).
+  const guardarNota = async () => {
+    if (!RUTINA_ON || !expediente || !expediente.id || !rutEj) return;
+    const txt = (notaEdit || '').slice(0, 600);
+    try {
+      await setDoc(doc(db, 'registrosRutina', expediente.id), {
+        correo: (user.email || '').toLowerCase(),
+        pacienteId: expediente.id,
+        notas: { ...notas, [rutEj.id]: txt },
+        actualizado: Date.now(),
+      }, { merge: true });
+      setNotaMsg('Nota guardada ✓'); setTimeout(() => setNotaMsg(''), 2500);
+    } catch (e) { setNotaMsg('No se pudo guardar'); }
+  };
+  // Cerrar el modal del ejercicio arrastrándolo hacia abajo (mismo efecto que la ✕).
+  const cerrarRutEj = () => { setRutEjDragY(0); rutEjDragRef.current = { startY: 0, dy: 0, canClose: false, dragging: false }; setRutEj(null); };
+  const rutEjTouchStart = (e) => {
+    const t = e.touches && e.touches[0]; if (!t) return;
+    const st = rutEjModalRef.current ? rutEjModalRef.current.scrollTop : 0;
+    rutEjDragRef.current = { startY: t.clientY, dy: 0, canClose: st <= 0, dragging: true };
+  };
+  const rutEjTouchMove = (e) => {
+    const d = rutEjDragRef.current; if (!d.dragging) return;
+    const t = e.touches && e.touches[0]; if (!t) return;
+    const dy = t.clientY - d.startY;
+    const st = rutEjModalRef.current ? rutEjModalRef.current.scrollTop : 0;
+    if (dy > 0 && st <= 0) { d.canClose = true; d.dy = dy; setRutEjDragY(dy); }
+    else if (d.dy !== 0) { d.dy = 0; setRutEjDragY(0); }
+  };
+  const rutEjTouchEnd = () => {
+    const d = rutEjDragRef.current; if (!d.dragging) return;
+    d.dragging = false;
+    if (d.canClose && d.dy > 90) { cerrarRutEj(); }
+    else { d.dy = 0; setRutEjDragY(0); }
+  };
+  // ¿El paciente ya registró este ejercicio HOY? (palomita; se reinicia al cambiar el día).
+  const ejHechoHoy = (ej) => {
+    const arr = ej && registros[ej.id];
+    if (!arr || !arr.length) return false;
+    const hoy = new Date().toISOString().slice(0, 10);
+    return arr.some(r => r && r.fecha === hoy);
   };
   // Catálogo de imágenes (id -> imgs) para las animaciones de la rutina.
   useEffect(() => {
@@ -878,7 +940,7 @@ export default function PacienteDashboard() {
     let vivo = true;
     fetch('/catalogo_ejercicios.json').then(r => r.json()).then(arr => {
       if (!vivo) return;
-      const m = {}; arr.forEach(e => { m[e.id] = e.imgs; }); setCatRut(m);
+      const m = {}; arr.forEach(e => { m[e.id] = e.imgs; }); setCatRut(m); setCatFull(Array.isArray(arr) ? arr : []);
     }).catch(() => { if (vivo) setCatRut({}); });
     return () => { vivo = false; };
   }, []);
@@ -1520,27 +1582,35 @@ export default function PacienteDashboard() {
                   </div>
                   <div className="card">
                     <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold)', marginBottom: 10 }}>{dia.foco || ''}</div>
-                    {(dia.ejercicios || []).map((e, i) => (
-                      <div key={i} onClick={() => { setRutEj(e); setNuevoReg(filasVacias(nFilasSerie(e.series))); }} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 0', borderBottom: '0.5px solid var(--border)', cursor: 'pointer' }}>
+                    {(dia.ejercicios || []).map((e, i) => {
+                      const hecho = ejHechoHoy(e);
+                      return (
+                      <div key={i} onClick={() => { setRutEj(e); setNuevoReg(filasVacias(nFilasSerie(e.series))); setRutEjDragY(0); setNotaEdit(notas[e.id] || ''); setNotaMsg(''); setEquipoSel(''); setVarianteSel(null); setVarPicker(false); setVarQ(''); }} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 6px', borderBottom: '0.5px solid var(--border)', cursor: 'pointer', background: hecho ? 'var(--accent2-soft)' : 'transparent', borderRadius: hecho ? 10 : 0 }}>
                         <AnimEj imgs={catRut && catRut[e.id]} />
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--dark)' }}>{e.nombre}</div>
                           <div style={{ fontSize: 11.5, color: 'var(--stone)', marginTop: 2 }}>{e.series} × {e.reps}{e.descanso ? ' · ' + e.descanso : ''}</div>
                         </div>
-                        <span style={{ color: 'var(--gold)', fontSize: 14 }}>▶</span>
+                        {hecho
+                          ? <span style={{ color: 'var(--ok-fg)', fontSize: 17, fontWeight: 800, lineHeight: 1 }}>✓</span>
+                          : <span style={{ color: 'var(--gold)', fontSize: 14 }}>▶</span>}
                       </div>
-                    ))}
+                      );
+                    })}
                     <div style={{ fontSize: 11, color: 'var(--stone)', textAlign: 'center', marginTop: 10 }}>Toca un ejercicio para ver cómo se hace</div>
                   </div>
                 </>
               );
             })()}
             {rutEj && (
-              <div className="modal-overlay" style={{ zIndex: 2000 }} onClick={ev => { if (ev.target === ev.currentTarget) setRutEj(null); }}>
-                <div className="modal" style={{ maxWidth: 460 }}>
+              <div className="modal-overlay" style={{ zIndex: 2000 }} onClick={ev => { if (ev.target === ev.currentTarget) cerrarRutEj(); }}>
+                <div className="modal" ref={rutEjModalRef}
+                  onTouchStart={rutEjTouchStart} onTouchMove={rutEjTouchMove} onTouchEnd={rutEjTouchEnd}
+                  style={{ maxWidth: 460, transform: rutEjDragY ? `translateY(${rutEjDragY}px)` : undefined, transition: rutEjDragRef.current.dragging ? 'none' : 'transform 0.25s ease', touchAction: 'pan-y' }}>
+                  <div style={{ width: 40, height: 5, borderRadius: 3, background: 'var(--border)', margin: '-6px auto 10px', opacity: 0.85 }} />
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                     <b style={{ fontSize: 16, color: 'var(--dark)' }}>{rutEj.nombre}</b>
-                    <span onClick={() => setRutEj(null)} style={{ fontSize: 22, color: 'var(--stone)', cursor: 'pointer', lineHeight: 1 }}>✕</span>
+                    <span onClick={() => cerrarRutEj()} style={{ fontSize: 22, color: 'var(--stone)', cursor: 'pointer', lineHeight: 1 }}>✕</span>
                   </div>
                   <AnimEj imgs={catRut && catRut[rutEj.id]} fill />
                   <div style={{ display: 'flex', gap: 8, margin: '12px 0' }}>
@@ -1574,9 +1644,49 @@ export default function PacienteDashboard() {
                         </div>
                       );
                     })}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, margin: '10px 0 4px' }}>
+                      <span style={{ fontSize: 11, color: 'var(--stone)', marginRight: 2 }}>Equipo:</span>
+                      {[['barra', 'Barra'], ['mancuerna', 'Mancuerna'], ['maquina', 'Máquina']].map(([k, lbl]) => (
+                        <button key={k} type="button" onClick={() => setEquipoSel(equipoSel === k ? '' : k)}
+                          style={{ fontSize: 12, fontWeight: 700, cursor: 'pointer', borderRadius: 20, padding: '5px 11px', fontFamily: 'var(--font)', border: '1px solid ' + (equipoSel === k ? 'var(--gold)' : 'var(--border)'), background: equipoSel === k ? 'var(--gold)' : '#fff', color: equipoSel === k ? '#fff' : 'var(--stone)' }}>{lbl}</button>
+                      ))}
+                    </div>
+                    <div style={{ marginBottom: 8 }}>
+                      {varianteSel
+                        ? <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--dark)', background: 'var(--accent2-soft)', border: '1px solid var(--border)', borderRadius: 9, padding: '7px 10px' }}>
+                            <span style={{ flex: 1, minWidth: 0 }}>🔁 Hice en su lugar: <b>{varianteSel.nombre}</b></span>
+                            <span onClick={() => setVarianteSel(null)} style={{ color: 'var(--danger)', cursor: 'pointer', fontWeight: 800 }}>Quitar</span>
+                          </div>
+                        : <button type="button" onClick={() => { setVarPicker(v => !v); setVarQ(''); }} style={{ background: '#fff', border: '1px dashed var(--border)', color: 'var(--stone)', borderRadius: 9, padding: '8px 12px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--font)', width: '100%' }}>🔁 Hice otro ejercicio en su lugar</button>}
+                      {varPicker && !varianteSel && (
+                        <div style={{ marginTop: 8, border: '1px solid var(--border)', borderRadius: 11, padding: 10, background: '#fff' }}>
+                          <input value={varQ} onChange={e => setVarQ(e.target.value)} placeholder="Busca el ejercicio que hiciste…"
+                            style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 9, fontSize: 13, marginBottom: 8 }} />
+                          <div style={{ maxHeight: 200, overflowY: 'auto' }}>
+                            {(catFull || []).filter(c => varQ.trim().length >= 2 && c.nombre && c.nombre.toLowerCase().includes(varQ.toLowerCase())).slice(0, 40).map(c => (
+                              <div key={c.id} onClick={() => { setVarianteSel({ id: c.id, nombre: c.nombre }); setVarPicker(false); }} style={{ padding: '8px 6px', borderBottom: '0.5px solid var(--border)', fontSize: 13, color: 'var(--dark)', cursor: 'pointer' }}>
+                                {c.nombre}{c.musculo ? <span style={{ color: 'var(--stone)', fontSize: 11 }}> · {c.musculo}</span> : null}
+                              </div>
+                            ))}
+                            {varQ.trim().length < 2 && <div style={{ fontSize: 11.5, color: 'var(--stone)', padding: '6px 2px' }}>Escribe al menos 2 letras para buscar.</div>}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                     <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
                       <button onClick={() => setNuevoReg(a => [...a, { peso: '', reps: '' }])} style={{ flex: 1, background: '#fff', border: '1px dashed var(--gold)', color: 'var(--gold)', borderRadius: 9, padding: '9px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--font)' }}>+ Serie extra</button>
                       <button onClick={guardarRegistro} style={{ flex: 2, background: 'var(--gold)', color: '#fff', border: 'none', borderRadius: 9, padding: '9px', fontSize: 13, fontWeight: 800, cursor: 'pointer', fontFamily: 'var(--font)' }}>Guardar lo de hoy</button>
+                    </div>
+                  </div>
+                  <div style={{ marginTop: 14, borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+                    <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--stone)', textTransform: 'uppercase', marginBottom: 6 }}>Mis notas de este ejercicio</div>
+                    <textarea value={notaEdit} onChange={e => setNotaEdit(e.target.value)} rows={3} maxLength={600}
+                      placeholder="Ej. usé agarre más cerrado, me molestó el hombro, la próxima subir peso…"
+                      style={{ width: '100%', boxSizing: 'border-box', padding: '9px 11px', border: '1px solid var(--border)', borderRadius: 9, fontSize: 13, fontFamily: 'var(--font)', resize: 'vertical', color: 'var(--dark)', background: '#fff' }} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
+                      <button onClick={guardarNota} style={{ background: '#fff', border: '1px solid var(--gold)', color: 'var(--gold)', borderRadius: 9, padding: '8px 14px', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--font)' }}>Guardar nota</button>
+                      {notaMsg && <span style={{ fontSize: 12, color: 'var(--ok-fg)', fontWeight: 700 }}>{notaMsg}</span>}
+                      <span style={{ fontSize: 10.5, color: 'var(--stone)', marginLeft: 'auto' }}>La ve tu nutrióloga</span>
                     </div>
                   </div>
                   {registros[rutEj.id] && registros[rutEj.id].length > 0 && (
