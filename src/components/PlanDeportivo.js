@@ -77,6 +77,7 @@ const COMIDAS = [['desayuno', 'Desayuno'], ['comida', 'Comida'], ['cena', 'Cena'
 
 export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
   const [comp, setComp] = useState({ nombre: '', modalidad: '', fecha: '', objetivo: '' });
+  const [modOtro, setModOtro] = useState(false);   // "Otro" en Modalidad → permite escribirla
   const [paginas, setPaginas] = useState([]);
   const [status, setStatus] = useState('cargando'); // cargando | listo | guardando | guardado | error
   const [msg, setMsg] = useState('');
@@ -128,6 +129,8 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
       if (!cargadoRef.current) {
         const d = snap.exists() ? snap.data() : {};
         setComp({ nombre: '', modalidad: '', fecha: '', objetivo: '', ...(d.competencia || {}) });
+        const _m = ((d.competencia || {}).modalidad) || '';
+        setModOtro(_m !== '' && !(MODALIDADES.includes(_m) && _m !== 'Otro'));
         setPaginas(Array.isArray(d.paginas) ? d.paginas : []);
         cargadoRef.current = true;
         setStatus('listo');
@@ -169,6 +172,7 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
   const nuevoPlan = () => {
     if (!window.confirm('Esto borra TODO el plan que ves en pantalla (competencia, distancias, estaciones, hidratación, etc.) y empieza uno nuevo en blanco. Lo que ya está guardado no se borra hasta que des Guardar. ¿Continuar?')) return;
     setComp({ nombre: '', modalidad: '', fecha: '', objetivo: '' });
+    setModOtro(false);
     setPaginas([nuevaDistancia()]);
     setPdfLink(''); setMsg('Plan nuevo en blanco. Llénalo y dale Guardar.');
     marcarSucio();
@@ -460,11 +464,17 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
             <input style={S.input} value={comp.nombre} onChange={e => setCompCampo('nombre', e.target.value)} placeholder="Athens Marathon" />
           </Field>
           <Field label="Modalidad">
-            <select style={S.input} value={comp.modalidad} onChange={e => setCompCampo('modalidad', e.target.value)}>
+            <select style={S.input} value={modOtro ? 'Otro' : (MODALIDADES.includes(comp.modalidad) ? comp.modalidad : '')}
+              onChange={e => { const v = e.target.value; if (v === 'Otro') { setModOtro(true); setCompCampo('modalidad', ''); } else { setModOtro(false); setCompCampo('modalidad', v); } }}>
               <option value="">—</option>
               {MODALIDADES.map(m => <option key={m} value={m}>{m}</option>)}
             </select>
           </Field>
+          {modOtro && (
+            <Field label="¿Cuál modalidad?">
+              <input style={S.input} value={comp.modalidad} onChange={e => setCompCampo('modalidad', e.target.value)} placeholder="IRONMAN 70.3" />
+            </Field>
+          )}
           <Field label="Fecha">
             <FechaInput style={S.input} value={comp.fecha} onChange={(iso) => setCompCampo('fecha', iso)} />
           </Field>
@@ -755,7 +765,9 @@ const CAT_ORDER = ['Gel', 'Gomita', 'Barra', 'Golosina', 'Bebida', 'Papilla', 'F
 
 // Panel de la calculadora de fueling dentro de cada página de distancia.
 function CalculadoraFueling({ p, pi, banco, setPagina, onCalcular, onCalcularIA, iaDisponible, iaBusy, msg }) {
-  const dialOtro = p.carbos_toma != null && p.carbos_toma !== '' && !DIALES.includes(Number(p.carbos_toma));
+  const [dialOtroSel, setDialOtroSel] = useState(false);   // "Otro…" elegido en el dial
+  const dialEsCustom = p.carbos_toma != null && p.carbos_toma !== '' && !DIALES.includes(Number(p.carbos_toma));
+  const dialOtro = dialOtroSel || dialEsCustom;            // mostrar el campo libre si está elegido o ya hay valor libre
   const todos = (banco || []).map(x => x.id);
   // Por defecto (productosSel sin definir) se consideran TODOS seleccionados.
   const sel = p.productosSel == null ? todos : p.productosSel;
@@ -771,8 +783,8 @@ function CalculadoraFueling({ p, pi, banco, setPagina, onCalcular, onCalcularIA,
       <div style={S.subTitle2}>⚡ Calculadora de fueling (opcional)</div>
       <div style={S.estGrid}>
         <Field label="Carbohidratos por toma (g)">
-          <select style={S.input} value={dialOtro ? 'otro' : String(p.carbos_toma != null && p.carbos_toma !== '' ? p.carbos_toma : 25)}
-            onChange={e => setPagina(pi, { carbos_toma: e.target.value === 'otro' ? (p.carbos_toma || '') : Number(e.target.value) })}>
+          <select style={S.input} value={dialOtro ? 'otro' : String(p.carbos_toma != null && p.carbos_toma !== '' && DIALES.includes(Number(p.carbos_toma)) ? Number(p.carbos_toma) : 25)}
+            onChange={e => { const v = e.target.value; if (v === 'otro') { setDialOtroSel(true); setPagina(pi, { carbos_toma: '' }); } else { setDialOtroSel(false); setPagina(pi, { carbos_toma: Number(v) }); } }}>
             {DIALES.map(v => <option key={v} value={v}>{v} g</option>)}
             <option value="otro">Otro…</option>
           </select>
