@@ -84,6 +84,7 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
   const [dragIdx, setDragIdx] = useState(''); // "pIdx:eIdx" de la estación con drag encima
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfLink, setPdfLink] = useState('');
+  const [prevBusy, setPrevBusy] = useState(false);
   const [banco, setBanco] = useState([]);      // banco de productos deportivos (public/productos-deportivos.json)
   const [verHistoria, setVerHistoria] = useState(false);
   const [verNotas, setVerNotas] = useState(false);
@@ -428,6 +429,27 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
     }
   };
 
+  // Vista previa: muestra cómo le llegaría el plan al paciente (mismo HTML del PDF). No guarda ni envía nada.
+  const vistaPrevia = async () => {
+    if (!paginas.length) { setMsg('Agrega al menos una página para ver la vista previa.'); return; }
+    const w = window.open('', '_blank');   // se abre dentro del clic para evitar el bloqueo de ventanas emergentes
+    if (!w) { setMsg('Permite las ventanas emergentes de este sitio para ver la vista previa.'); return; }
+    try {
+      w.document.write('<!doctype html><meta charset="utf-8"><title>Vista previa</title><p style="font-family:sans-serif;color:#555;padding:24px">Preparando la vista previa\u2026</p>');
+      setPrevBusy(true);
+      const perfil = await cargarPerfilPdf(db, patient && patient.nutriDueno);
+      const html = buildDeportivoHTML({ comp, paginas, perfil, patientName: patient.nombre || '' });
+      w.document.open(); w.document.write(html); w.document.close();
+      try { w.document.title = 'Vista previa \u2014 ' + (patient.nombre || 'Plan deportivo'); } catch (_) {}
+      setMsg('Vista previa abierta: as\u00ed le llegar\u00eda al paciente. No se envi\u00f3 nada.');
+    } catch (e) {
+      try { w.close(); } catch (_) {}
+      setMsg('No se pudo abrir la vista previa: ' + (e && e.message ? e.message : 'error'));
+    } finally {
+      setPrevBusy(false);
+    }
+  };
+
   if (status === 'cargando') {
     return <div style={S.wrap}><div style={S.note}>Cargando plan deportivo…</div></div>;
   }
@@ -717,6 +739,9 @@ export default function PlanDeportivo({ patient, onBack, onGuardChange }) {
         <button style={S.saveBtn} onClick={guardar} disabled={status === 'guardando'}>
           {status === 'guardando' ? 'Guardando…' : 'Guardar plan deportivo'}
         </button>
+        <button style={S.prevBtn} onClick={vistaPrevia} disabled={prevBusy || pdfBusy || status === 'guardando'}>
+          {prevBusy ? 'Abriendo\u2026' : '\uD83D\uDC41 Vista previa'}
+        </button>
         <button style={S.pdfBtn} onClick={generarPDF} disabled={pdfBusy || status === 'guardando'}>
           {pdfBusy ? 'Generando…' : 'Generar PDF'}
         </button>
@@ -864,6 +889,7 @@ const S = {
   addBtn: { background: '#fff', border: '1px dashed var(--gold)', color: 'var(--gold)', borderRadius: 8, padding: '9px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--font)' },
   saveBtn: { background: 'var(--gold)', color: '#fff', border: 'none', padding: '11px 20px', borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--font)' },
   pdfBtn: { background: '#fff', color: 'var(--gold)', border: '1px solid var(--gold)', padding: '11px 20px', borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--font)' },
+  prevBtn: { background: '#fff', color: 'var(--dark)', border: '1px solid var(--border)', padding: '11px 20px', borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--font)' },
   pdfLink: { fontSize: 13, fontWeight: 700, color: 'var(--gold)', textDecoration: 'none' },
   iconBtn: { background: '#fff', border: '0.5px solid var(--border)', color: 'var(--dark)', borderRadius: 7, width: 28, height: 28, fontSize: 13, cursor: 'pointer', lineHeight: 1 },
   rm: { background: 'transparent', border: 'none', color: 'var(--stone)', fontSize: 20, cursor: 'pointer', lineHeight: 1, padding: '0 4px' },
