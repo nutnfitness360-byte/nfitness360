@@ -222,15 +222,14 @@ function paginaDistancia(comp, p, perfil) {
   const panelCena = `<div class="dpanel">
       <span class="phead">CENA PREVIA <span class="tag">PM</span></span>
       <div class="pbody">${p.cenaPrevia ? esc(p.cenaPrevia) + (p.electrolitos ? ' · electrolitos' : '') : '—'}</div>
+      ${p.bebida ? `<div class="pbebida"><b>Bebida:</b> ${esc(p.bebida)}</div>` : ''}
       ${p.cenaEquiv ? `<div class="pequiv"><b>Equivalencias:</b> ${esc(p.cenaEquiv)}</div>` : ''}
     </div>`;
 
   // Panel 3 — Antes de la distancia. La bebida va en su propia línea (no pegada a la comida).
   const panelAntes = `<div class="dpanel">
       <span class="phead">ANTES DE LA DISTANCIA <span class="tag">AM</span></span>
-      <div class="pbody">${(p.preWorkout || p.bebida)
-      ? `${p.preWorkout ? esc(p.preWorkout) : ''}${p.bebida ? `<div class="pbebida"><b>Bebida:</b> ${esc(p.bebida)}</div>` : ''}`
-      : '—'}</div>
+      <div class="pbody">${p.preWorkout ? esc(p.preWorkout) : '—'}</div>
     </div>`;
 
   // Panel 4 — Hidratación dividida en antes / durante / después, con imagen en cada una.
@@ -251,7 +250,7 @@ function paginaDistancia(comp, p, perfil) {
     ? `<table class="tresr"><tr><td class="rtitle"><span>LAS</span><b>3 R's</b></td>${rCell('Rehidratar', p.rehidratar)}${rCell('Reponer', p.reponer)}${rCell('Reparar', p.reparar)}</tr></table>`
     : (p.post ? `<div class="ppost"><b>Recuperación:</b> ${esc(p.post)}</div>` : '');
 
-  const notas = p.notas ? `<div class="pnota"><b>Notas:</b> ${esc(p.notas)}</div>` : '';
+  const notas = p.notas ? `<div class="notasbox"><div class="notaslbl">Notas</div><div class="notastxt">${esc(p.notas)}</div></div>` : '';
 
   return `<div class="page dash">
     <table class="toprow"><tr>
@@ -384,7 +383,7 @@ body{font-family:'Montserrat','Helvetica Neue',Arial,sans-serif;color:${INK};-we
 .tc1{width:29.5%;}
 .tchid{width:24%;}
 .dpanel{background:#fff;border:0.5px solid ${LINE};border-radius:10px;padding:9px 11px;min-height:118px;}
-.pbebida{margin-top:5px;}
+.pbebida{margin-top:5px;font-size:10px;color:${SOFT};}
 .pequiv{margin-top:5px;font-size:9.5px;color:${ACCENT};font-weight:600;}
 .gapfree{margin:5px auto 0;text-align:center;max-width:120px;}
 .gapimg{max-width:52px;max-height:52px;display:block;margin:0 auto 2px;border-radius:6px;}
@@ -452,6 +451,9 @@ body{font-family:'Montserrat','Helvetica Neue',Arial,sans-serif;color:${INK};-we
 
 .ppost{font-size:10px;color:${SOFT};margin-top:6mm;}
 .pnota{font-size:9.5px;color:${STONE};margin-top:5px;}
+.notasbox{margin-top:9mm;border:0.5px solid ${LINE};background:${CREAM};border-radius:9px;padding:8px 12px;}
+.notaslbl{font-size:8px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:${TAN};margin-bottom:2px;}
+.notastxt{font-size:9.5px;color:${STONE};line-height:1.4;}
 .hydbox{border:1px solid ${TAN};}
 .hfreq{color:${TAN};font-weight:700;}
 
