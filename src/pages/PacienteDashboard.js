@@ -558,10 +558,6 @@ function TarjetasRegistro({ sesiones, titulo }) {
   );
 }
 
-// iOS (iPhone/iPad) no renderiza la previsualización de Google Drive dentro de un iframe a pantalla
-// completa; ahí mostramos una pantalla para abrir el documento en una vista aparte.
-const ES_IOS = typeof navigator !== 'undefined' && (/iP(hone|od|ad)/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1));
-
 export default function PacienteDashboard() {
   const { user } = useAuth();
   // Facturación visible también para la cuenta de pruebas (demos/presentación).
@@ -1163,30 +1159,17 @@ export default function PacienteDashboard() {
         <div style={{ position: 'fixed', inset: 0, background: 'var(--dark)', zIndex: 2000, display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 'calc(env(safe-area-inset-top, 0px) + 12px) max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px))', background: 'var(--dark)', borderBottom: '1px solid rgba(255,255,255,0.12)', flexShrink: 0 }}>
             <span style={{ color: 'var(--cream)', fontFamily: 'var(--font)', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{visor.nombre}</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-              <a href={visor.url} target="_blank" rel="noreferrer" style={{ background: 'transparent', color: 'var(--cream)', border: '1px solid rgba(255,255,255,0.3)', borderRadius: 8, padding: '7px 12px', fontSize: 12.5, fontWeight: 700, textDecoration: 'none', fontFamily: 'var(--font)', whiteSpace: 'nowrap' }}>Abrir ↗</a>
-              <button onClick={() => setVisor(null)}
-                style={{ background: 'var(--gold)', color: 'var(--pine)', border: 'none', borderRadius: 8, padding: '8px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--font)' }}>
-                ✕ Cerrar
-              </button>
-            </div>
+            <button onClick={() => setVisor(null)}
+              style={{ background: 'var(--gold)', color: 'var(--pine)', border: 'none', borderRadius: 8, padding: '8px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--font)', flexShrink: 0 }}>
+              ✕ Cerrar
+            </button>
           </div>
-          {ES_IOS ? (
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 28, background: 'var(--cream)', textAlign: 'center' }}>
-              <div style={{ fontSize: 44, lineHeight: 1 }}>📄</div>
-              <div style={{ fontSize: 15.5, fontWeight: 800, color: 'var(--dark)', maxWidth: 300 }}>{visor.nombre}</div>
-              <div style={{ fontSize: 13.5, color: 'var(--stone)', lineHeight: 1.55, maxWidth: 300 }}>En iPhone, el documento se abre en una vista aparte para que lo veas completo. Al terminar, regresas a la app.</div>
-              <a href={visor.url} target="_blank" rel="noreferrer" style={{ background: 'var(--gold)', color: 'var(--pine)', textDecoration: 'none', fontWeight: 800, fontSize: 15, padding: '14px 28px', borderRadius: 12, fontFamily: 'var(--font)', marginTop: 4 }}>Abrir documento ↗</a>
-            </div>
-          ) : (
-            <iframe
-              title={visor.nombre}
-              src={visor.url}
-              style={{ flex: 1, width: '100%', border: 'none', background: '#fff' }}
-              sandbox="allow-scripts allow-same-origin"
-              allow="autoplay"
-            />
-          )}
+          <iframe
+            title={visor.nombre}
+            src={visor.url}
+            style={{ flex: 1, width: '100%', border: 'none', background: '#fff' }}
+            allow="autoplay"
+          />
         </div>
       )}
       {visorMsg && (
