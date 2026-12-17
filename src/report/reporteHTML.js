@@ -33,6 +33,8 @@ const ES_ARETIA = !ES_GENERICA && (_MARCA ? (_MARCA !== 'natalia') : (_HOST.inde
 const ES_FITMEAL = (process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase() === 'fitmeal';
 // Instancia Nutri Ale Go: verde bosque + dorado + fondo marfil. Logo propio.
 const ES_NUTRIALEGO = (process.env.REACT_APP_MARCA_NOMBRE || '').toLowerCase() === 'nutri ale go';
+// Natalia (Fitness 360) = instancia base: no es Aretia, ni Fitmeal, ni Nutri Ale Go, ni genérica.
+const ES_NATALIA = !ES_ARETIA && !ES_FITMEAL && !ES_NUTRIALEGO && !ES_GENERICA;
 // Nombre de marca y promesa del membrete (configurables por instancia; por defecto Aretia).
 const MARCA_NOMBRE = process.env.REACT_APP_MARCA_NOMBRE || 'Aretia';
 const MARCA_TAG = process.env.REACT_APP_MARCA_TAG || 'Del plan al resultado';
@@ -266,9 +268,19 @@ export function buildReportHTML({ nombre, objetivo, plan, tiempos, incluirMenus 
   </div>`;
 
   // Página de referencia: base de equivalencias de alimentos (1 ración = 1 equivalente)
-  const refCols = Object.entries(EQUIV_DB).map(([grp, items]) =>
-    `<div class="gcol"><div class="gcirc">${ICONS[grp] || ''}</div><div class="glabel">${esc(grp)}</div><ul>${items.map(it => `<li>${esc(it)}</li>`).join('')}</ul></div>`
-  ).join('');
+  // Natalia (Fitness 360): proteínas subdivididas por aporte de grasa, como su machote. Otras instancias: lista plana.
+  const PROTEINAS_NATALIA = [
+    { sub: '', items: ['Milanesa de pollo (30g)', 'Pechuga de pavo (40g)', 'Queso cottage (50g)', 'Requesón (36g)', 'Salmón ahumado (35g)', 'Surimi (40g)', 'Tampiqueña (30g)'] },
+    { sub: 'Bajo aporte de grasa', items: ['Arrachera cocida (30g)', 'Jamón de pavo (40g)', 'Queso de cabra (30g)', 'Queso Oaxaca (30g)', 'Queso panela (30g)', 'Salmón cocido (30g)'] },
+    { sub: 'Aporte moderado de grasa', items: ['Huevo (50g)', 'Queso monterrey/mozzarella/parmesano (30g)', 'Queso ricotta bajo en grasa (55g)'] },
+    { sub: 'Muy bajo aporte de grasa', items: ['At\u00fan en agua en lata (35g)', 'At\u00fan fresco (30g)', 'Bistec de res (30g)', 'Camar\u00f3n cocido (35g)', 'Carne molida pavo/pollo (30g)', 'Cecina (30g)', 'Claras de huevo (2 piezas)', 'Claras de huevo (60 ml)', 'Falda de res (30g)', 'Filete de pescado (40g)'] },
+  ];
+  const refCols = Object.entries(EQUIV_DB).map(([grp, items]) => {
+    const inner = (grp === 'Prote\u00ednas' && ES_NATALIA)
+      ? PROTEINAS_NATALIA.map(sec => `${sec.sub ? `<li class="subcat">${esc(sec.sub)}</li>` : ''}${sec.items.map(it => `<li>${esc(it)}</li>`).join('')}`).join('')
+      : items.map(it => `<li>${esc(it)}</li>`).join('');
+    return `<div class="gcol"><div class="gcirc">${ICONS[grp] || ''}</div><div class="glabel">${esc(grp)}</div><ul>${inner}</ul></div>`;
+  }).join('');
   const refPage = `<div class="page">
     <div class="ptitle">EQUIVALENCIAS · 1 RACIÓN EQUIVALE A:</div>
     <div class="gwrap" style="grid-template-columns:repeat(${Object.keys(EQUIV_DB).length},1fr);">${refCols}</div>
@@ -342,6 +354,7 @@ ${FONT_CSS}
 .gcirc{width:58px;height:58px;border-radius:50%;background:#fff;border:2px solid ${TAN};display:flex;align-items:center;justify-content:center;color:${TAUPE};margin-bottom:7px;}
 .glabel{background:${TAUPE2};color:#fff;font-size:10.5px;letter-spacing:1px;font-weight:700;text-transform:uppercase;padding:5px;text-align:center;width:100%;margin-bottom:7px;}
 .gcol ul{margin:0;padding-left:15px;align-self:flex-start;} .gcol li{font-size:9.5px;color:${SOFT};line-height:1.65;}
+.gcol li.subcat{list-style:none;margin-left:-15px;margin-top:5px;font-weight:700;color:${TAUPE};font-size:8.3px;text-transform:uppercase;letter-spacing:0.3px;line-height:1.3;}
 .lhead{font-size:12px;letter-spacing:2px;color:${SOFT};font-weight:600;margin:-6mm 0 7mm;}
 .lwrap{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:start;}
 .lcat{background:#fff;border:1px solid ${LINE};border-radius:4px;padding:11px 13px;}
