@@ -1157,7 +1157,7 @@ export default function PacienteDashboard() {
       )}
       {visor && (
         <div style={{ position: 'fixed', inset: 0, background: 'var(--dark)', zIndex: 2000, display: 'flex', flexDirection: 'column' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '12px 16px', background: 'var(--dark)', borderBottom: '1px solid rgba(255,255,255,0.12)', flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 'calc(env(safe-area-inset-top, 0px) + 12px) max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px))', background: 'var(--dark)', borderBottom: '1px solid rgba(255,255,255,0.12)', flexShrink: 0 }}>
             <span style={{ color: 'var(--cream)', fontFamily: 'var(--font)', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{visor.nombre}</span>
             <button onClick={() => setVisor(null)}
               style={{ background: 'var(--gold)', color: 'var(--pine)', border: 'none', borderRadius: 8, padding: '8px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'var(--font)', flexShrink: 0 }}>
