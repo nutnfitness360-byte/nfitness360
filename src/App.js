@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { BrandingProvider } from './context/BrandingContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -74,6 +74,43 @@ function aplicarMarcaPorDominio() {
 aplicarMarcaPorDominio();
 aplicarFuentes();
 
+// Instancia DEMO de Aretia (donde los prospectos prueban el sistema): dominio Aretia y SIN
+// marca propia (REACT_APP_BRAND_COLORS). Las instancias white-label de clientes (Pau, Majo,
+// Fitmeal, etc.) definen BRAND_COLORS → NO son prueba y NO ven el aviso.
+function esPruebaAretia() {
+  try { return esInstanciaAretia() && !process.env.REACT_APP_BRAND_COLORS; } catch (_) { return false; }
+}
+
+// Aviso que aparece DESPUÉS de aceptar términos (dentro de TerminosGate): recuerda al usuario
+// que lo que ve en la prueba (colores, textos, diseño) NO es su instancia final. Una vez por sesión.
+function AvisoPruebaAretia({ children }) {
+  const [visible, setVisible] = useState(() => {
+    if (!esPruebaAretia()) return false;
+    try { return sessionStorage.getItem('aretia_aviso_prueba_v1') !== '1'; } catch (_) { return true; }
+  });
+  const cerrar = () => { try { sessionStorage.setItem('aretia_aviso_prueba_v1', '1'); } catch (_) {} setVisible(false); };
+  return (
+    <>
+      {children}
+      {visible && (
+        <div className="modal-overlay" style={{ zIndex: 2200 }} onClick={e => { if (e.target === e.currentTarget) cerrar(); }}>
+          <div className="modal" style={{ maxWidth: 440, textAlign: 'center' }}>
+            <div style={{ fontSize: 34, lineHeight: 1, marginBottom: 8 }}>\u2728</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--dark)', marginBottom: 10 }}>Esto es tu versi\u00f3n de prueba</div>
+            <p style={{ fontSize: 14, lineHeight: 1.6, color: 'var(--dark)', margin: '0 0 8px' }}>
+              Lo que ves aqu\u00ed \u2014los colores, los textos y el dise\u00f1o en general\u2014 es una demostraci\u00f3n para que explores el sistema con libertad.
+            </p>
+            <p style={{ fontSize: 14, lineHeight: 1.6, color: 'var(--stone)', margin: '0 0 18px' }}>
+              <b style={{ color: 'var(--dark)' }}>No representa tu instancia final.</b> La versi\u00f3n definitiva se personaliza en un proceso que t\u00fa autorizas, para que quede exactamente como la quieres.
+            </p>
+            <button onClick={cerrar} style={{ background: 'var(--gold)', color: '#fff', border: 'none', borderRadius: 10, padding: '11px 28px', fontSize: 14, fontWeight: 800, cursor: 'pointer', fontFamily: 'var(--font)' }}>Entendido</button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function AppContent() {
   const { user, role, loading } = useAuth();
 
@@ -91,7 +128,9 @@ function AppContent() {
   // sensibles). El modal se guarda por usuario en Firestore.
   return (
     <TerminosGate>
-      {role === 'nutriologa' ? <NutriDashboard /> : <PacienteDashboard />}
+      <AvisoPruebaAretia>
+        {role === 'nutriologa' ? <NutriDashboard /> : <PacienteDashboard />}
+      </AvisoPruebaAretia>
     </TerminosGate>
   );
 }
