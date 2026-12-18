@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import FechaInput from './FechaInput';
-import { doc, setDoc, onSnapshot, collection, addDoc, updateDoc, deleteDoc, query } from 'firebase/firestore';
+import { doc, setDoc, onSnapshot, collection, addDoc, updateDoc, deleteDoc, deleteField, query } from 'firebase/firestore';
 import { db } from '../firebase/config';
 import { HORARIO_DEFAULT, MODALIDADES, franjasDe, SERVICIOS_DEFAULT } from './Agenda';
-import { useBranding, DEFAULT_COLORS, aplicarColores } from '../context/BrandingContext';
+import { useBranding, DEFAULT_COLORS, BASE_COLORS, aplicarColores } from '../context/BrandingContext';
 import { useTheme, ES_FITMEAL } from '../context/ThemeContext';
 import { TEMAS_ON, TEMAS, TEMAS_VISIBLES, aplicarTema } from '../utils/temas';
 import { useAuth } from '../context/AuthContext';
@@ -561,7 +561,7 @@ export default function Configuracion() {
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <button style={B.primary} onClick={() => guardar({ colors: colorsLocal })} disabled={busy}>Guardar colores</button>
-            <button style={B.ghost} onClick={() => { setColorsLocal(DEFAULT_COLORS); aplicarColores(DEFAULT_COLORS); guardar({ colors: DEFAULT_COLORS }); }} disabled={busy}>Restablecer colores</button>
+            <button style={B.ghost} onClick={() => { setColorsLocal(BASE_COLORS); aplicarColores(BASE_COLORS); guardar({ colors: deleteField() }); }} disabled={busy}>Restablecer colores</button>
           </div>
         </div>
       )}
