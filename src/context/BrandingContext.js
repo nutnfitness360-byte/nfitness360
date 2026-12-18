@@ -36,7 +36,27 @@ function _envBrandColors() {
     return out;
   } catch (e) { return {}; }
 }
-const BASE_COLORS = { ...DEFAULT_COLORS, ..._envBrandColors() };
+// Paleta Aretia (idéntica a la que App.js aplica al instante: navy/ámbar). En instancias
+// Aretia esta es la BASE del branding, para que el BrandingProvider NO la pise con la paleta
+// cálida de Nfitness. Así la demo se ve con sus colores Aretia SIN depender de
+// REACT_APP_BRAND_COLORS (esa variable apagaría el modo prueba: recorrido/aviso). Las
+// instancias white-label (dominio propio) siguen partiendo de la base Nfitness.
+const ARETIA_COLORS = {
+  cream: '#F4F1EA', gold: '#E0913F', sage: '#7C9BBE', stone: '#64726B',
+  dark: '#1E3A5F', card: '#ffffff', border: '#E4E1D8',
+  line: '#CBD8E6', lineSoft: '#DDE7F1', pine: '#1E3A5F',
+};
+function _esAretiaBase() {
+  try {
+    const m = (process.env.REACT_APP_MARCA || '').toLowerCase();
+    if (m) return m !== 'natalia';
+    const h = (typeof window !== 'undefined' && window.location && window.location.hostname) || '';
+    return h.indexOf('aretia') !== -1 || h.indexOf('sistemanutricio') !== -1;
+  } catch (_) { return false; }
+}
+// Base por marca: Aretia parte de ARETIA_COLORS (ink/mint/danger caen a Nfitness, igual que hoy);
+// el resto, de Nfitness. Encima se aplica REACT_APP_BRAND_COLORS si existe.
+const BASE_COLORS = { ...(_esAretiaBase() ? { ...DEFAULT_COLORS, ...ARETIA_COLORS } : DEFAULT_COLORS), ..._envBrandColors() };
 
 // Tema del sistema (opt-in): aplica el tema por defecto al cargar (anti-destello).
 if (TEMAS_ON) { try { aplicarTema(TEMA_DEFAULT); } catch (_) {} }
