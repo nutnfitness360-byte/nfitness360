@@ -56,7 +56,7 @@ function _esAretiaBase() {
 }
 // Base por marca: Aretia parte de ARETIA_COLORS (ink/mint/danger caen a Nfitness, igual que hoy);
 // el resto, de Nfitness. Encima se aplica REACT_APP_BRAND_COLORS si existe.
-const BASE_COLORS = { ...(_esAretiaBase() ? { ...DEFAULT_COLORS, ...ARETIA_COLORS } : DEFAULT_COLORS), ..._envBrandColors() };
+export const BASE_COLORS = { ...(_esAretiaBase() ? { ...DEFAULT_COLORS, ...ARETIA_COLORS } : DEFAULT_COLORS), ..._envBrandColors() };
 
 // Tema del sistema (opt-in): aplica el tema por defecto al cargar (anti-destello).
 if (TEMAS_ON) { try { aplicarTema(TEMA_DEFAULT); } catch (_) {} }
