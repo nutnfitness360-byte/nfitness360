@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { db } from '../firebase/config';
 import { doc, updateDoc, getDoc, setDoc, collection, onSnapshot } from 'firebase/firestore';
+import { getAuth } from 'firebase/auth';
 import { buildReportHTML, generarPorcionesTexto, esPorciones } from '../report/reporteHTML';
 import { cargarPerfilPdf } from '../utils/multiTenant';
 import { matchFotoKey, buscarFotos, fotoUrl, fotosDataMap, setBancoCustom, keysDeNombre, slugPlatillo } from '../utils/matchFoto';
@@ -113,6 +114,403 @@ function prepConGramajes(nombre, eq, recetaOriginal){
     return out.join('\n') + (metodo ? ('\n\nPreparación: ' + metodo) : '');
   } catch (e) { return recetaOriginal || ''; }
 }
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   MOTOR DE MENÚS v2 (determinista) — AÚN INACTIVO (detrás de bandera).
+   La IA elige QUÉ alimento por grupo; aquí se calcula CUÁNTO desde la SMAE y se
+   arma la preparación. No altera el flujo actual hasta que se encienda.
+   ═══════════════════════════════════════════════════════════════════════════ */
+const TABLA_ALIMENTOS = {
+  "cacao en polvo":{g:"azucar",a:"cacao en polvo",eq:"al gusto (libre)",n:""},
+  "miel":{g:"azucar",a:"miel",eq:"toque (al gusto)",n:""},
+  "mermelada sin azúcar":{g:"azucar",a:"mermelada sin azúcar",eq:"No está en la tabla (libre)",n:""},
+  "tortilla de maíz":{g:"cereal",a:"tortilla de maíz",eq:"1 pieza (30 g)",n:""},
+  "pan integral (bimbo/oroweat)":{g:"cereal",a:"pan integral (bimbo/oroweat)",eq:"1 rebanada",n:""},
+  "quinoa":{g:"cereal",a:"quinoa",eq:"20 g",n:"≈ 50 g cocida"},
+  "salmas":{g:"cereal",a:"salmas",eq:"1 paquete",n:""},
+  "arroz":{g:"cereal",a:"arroz",eq:"50g cocido",n:"≈ 45 g cocido"},
+  "avena":{g:"cereal",a:"avena",eq:"20g seca",n:""},
+  "camote":{g:"cereal",a:"camote",eq:"70g cocido",n:"≈ 70 g cocido"},
+  "puré de papa":{g:"cereal",a:"puré de papa",eq:"68 g papa cocida",n:"≈ 68 g papa cocida"},
+  "rice cakes":{g:"cereal",a:"rice cakes",eq:"2 piezas",n:""},
+  "pan pita integral ó pan integral (bimbo/oroweat)":{g:"cereal",a:"pan pita integral ó pan integral (bimbo/oroweat)",eq:"1 pieza chica",n:""},
+  "elote":{g:"cereal",a:"elote",eq:"½ taza granos (≈1 eq)",n:""},
+  "pan integral":{g:"cereal",a:"pan integral",eq:"27 g (1 rebanada)",n:""},
+  "tostadas horneadas":{g:"cereal",a:"tostadas horneadas",eq:"2 piezas",n:""},
+  "pasta":{g:"cereal",a:"pasta",eq:"50 g",n:"≈ 50g cocida"},
+  "tortilla de maíz ó salmas":{g:"cereal",a:"tortilla de maíz ó salmas",eq:"1 pieza",n:""},
+  "totopos horneados":{g:"cereal",a:"totopos horneados",eq:"30 g (≈ 1 tortilla)",n:""},
+  "granola":{g:"cereal",a:"granola",eq:"20 g",n:""},
+  "empanizado":{g:"cereal",a:"empanizado",eq:"27 g pan de caja (empanizado ligero)",n:""},
+  "papa":{g:"cereal",a:"papa",eq:"70g cocida",n:"≈ 68 g cocida"},
+  "salmas ó tostadas horneadas":{g:"cereal",a:"salmas ó tostadas horneadas",eq:"1 paquete",n:""},
+  "tostada horneada":{g:"cereal",a:"tostada horneada",eq:"20 g",n:""},
+  "hot cakes (avena/harina)":{g:"cereal",a:"hot cakes (avena/harina)",eq:"20 g harina",n:""},
+  "tortilla de maíz ó tostadas horneadas":{g:"cereal",a:"tortilla de maíz ó tostadas horneadas",eq:"1 pieza",n:""},
+  "pan integral (bimbo/oroweat) ó salmas":{g:"cereal",a:"pan integral (bimbo/oroweat) ó salmas",eq:"1 rebanada",n:""},
+  "pan árabe integral ó pan integral (bimbo/oroweat)":{g:"cereal",a:"pan árabe integral ó pan integral (bimbo/oroweat)",eq:"1 pieza chica",n:""},
+  "arroz ó quinoa":{g:"cereal",a:"arroz ó quinoa",eq:"50g cocido",n:"≈ 50g cocido"},
+  "rice cake":{g:"cereal",a:"rice cake",eq:"20 g (2 pzas)",n:""},
+  "harina de avena":{g:"cereal",a:"harina de avena",eq:"20 g",n:""},
+  "avena en hojuelas":{g:"cereal",a:"avena en hojuelas",eq:"20 g en hojuela (seca)",n:""},
+  "pan integral (bimbo/oroweat) ó rice cakes":{g:"cereal",a:"pan integral (bimbo/oroweat) ó rice cakes",eq:"1 rebanada",n:""},
+  "arroz (opcional)":{g:"cereal",a:"arroz (opcional)",eq:"45 g cocido",n:"≈ 45 g cocido"},
+  "tortilla de maíz ó pan integral (bimbo/oroweat) ó salmas":{g:"cereal",a:"tortilla de maíz ó pan integral (bimbo/oroweat) ó salmas",eq:"1 pieza",n:""},
+  "tortilla de maíz ó pan integral (bimbo/oroweat)":{g:"cereal",a:"tortilla de maíz ó pan integral (bimbo/oroweat)",eq:"1 pieza",n:""},
+  "pan thins ó pan integral (bimbo/oroweat)":{g:"cereal",a:"pan thins ó pan integral (bimbo/oroweat)",eq:"2 tapas",n:""},
+  "bisquet":{g:"cereal",a:"bisquet",eq:"27 g (ref. pan de caja)",n:""},
+  "arroz ó pasta":{g:"cereal",a:"arroz ó pasta",eq:"50g cocido",n:"≈ 50g cocido"},
+  "tortilla integral":{g:"cereal",a:"tortilla integral",eq:"20 g (1 pza)",n:""},
+  "arroz ó tortilla":{g:"cereal",a:"arroz ó tortilla",eq:"Arroz 45 g cocido ó 1 tortilla de maíz (30 g)",n:"≈ Arroz 45 g cocido ó 1 tortilla de maíz (30 g)"},
+  "tostadas horneadas ó arroz":{g:"cereal",a:"tostadas horneadas ó arroz",eq:"2 piezas",n:""},
+  "tortilla de maíz ó pan pita integral ó pan integral (bimbo/oroweat)":{g:"cereal",a:"tortilla de maíz ó pan pita integral ó pan integral (bimbo/oroweat)",eq:"1 pieza",n:""},
+  "pan thins":{g:"cereal",a:"pan thins",eq:"2 tapas",n:""},
+  "tlacoyo de maíz":{g:"cereal",a:"tlacoyo de maíz",eq:"30 g de masa (como tortilla de maíz)",n:""},
+  "arroz blanco":{g:"cereal",a:"arroz blanco",eq:"45 g cocido",n:"≈ 45 g cocido"},
+  "bagel integral":{g:"cereal",a:"bagel integral",eq:"27 g (¼ pza)",n:""},
+  "granola (topping)":{g:"cereal",a:"granola (topping)",eq:"15 g (ref. cereal sin azúcar)",n:""},
+  "granola ó avena":{g:"cereal",a:"granola ó avena",eq:"20g",n:""},
+  "arroz ó quinoa ó camote":{g:"cereal",a:"arroz ó quinoa ó camote",eq:"50g cocido",n:"≈ 50g cocido"},
+  "cereal integral":{g:"cereal",a:"cereal integral",eq:"15 g",n:""},
+  "tortilla de maíz (chalupa)":{g:"cereal",a:"tortilla de maíz (chalupa)",eq:"30 g (1 pza)",n:""},
+  "salmas ó avena":{g:"cereal",a:"salmas ó avena",eq:"1 paquete",n:""},
+  "crepa (harina)":{g:"cereal",a:"crepa (harina)",eq:"20 g de harina (ref. tortilla de harina)",n:""},
+  "pasta ó quinoa":{g:"cereal",a:"pasta ó quinoa",eq:"50g cocida",n:"≈ 50g cocida"},
+  "tortilla de maíz (opcional)":{g:"cereal",a:"tortilla de maíz (opcional)",eq:"30 g (1 pza)",n:""},
+  "masa de maíz (gordita)":{g:"cereal",a:"masa de maíz (gordita)",eq:"30 g de masa (como tortilla de maíz)",n:""},
+  "tortilla de maíz ó totopos horneados":{g:"cereal",a:"tortilla de maíz ó totopos horneados",eq:"1 pieza",n:""},
+  "salmas ó camote":{g:"cereal",a:"salmas ó camote",eq:"1 paquete",n:""},
+  "pan pita integral ó pan integral (bimbo/oroweat) ó totopos horneados":{g:"cereal",a:"pan pita integral ó pan integral (bimbo/oroweat) ó totopos horneados",eq:"1 pieza chica",n:""},
+  "tortilla ó pan":{g:"cereal",a:"tortilla ó pan",eq:"1 tortilla de maíz (30 g) ó pan de caja 27 g",n:""},
+  "pan pita integral ó salmas ó totopos horneados":{g:"cereal",a:"pan pita integral ó salmas ó totopos horneados",eq:"1 pieza chica",n:""},
+  "pan molido (empanizado)":{g:"cereal",a:"pan molido (empanizado)",eq:"empanizado ligero (27 g pan de caja)",n:""},
+  "palomitas naturales":{g:"cereal",a:"palomitas naturales",eq:"20 g",n:""},
+  "pan (francés)":{g:"cereal",a:"pan (francés)",eq:"27 g (1 rebanada)",n:""},
+  "pan pita integral":{g:"cereal",a:"pan pita integral",eq:"27 g (½ pita)",n:""},
+  "papa cambray":{g:"cereal",a:"papa cambray",eq:"68 g cocida",n:"≈ 68 g cocida"},
+  "pasta integral":{g:"cereal",a:"pasta integral",eq:"50 g",n:""},
+  "base (tortilla integral ó masa)":{g:"cereal",a:"base (tortilla integral ó masa)",eq:"1 pza: tortilla de harina 20 g ó de maíz 30 g",n:""},
+  "rice cakes ó totopos horneados":{g:"cereal",a:"rice cakes ó totopos horneados",eq:"2 piezas",n:""},
+  "tortilla en tiras (horneadas)":{g:"cereal",a:"tortilla en tiras (horneadas)",eq:"30 g (1 tortilla)",n:""},
+  "pasta/fideo":{g:"cereal",a:"pasta/fideo",eq:"50 g (crudo)",n:""},
+  "sope de maíz":{g:"cereal",a:"sope de maíz",eq:"30 g de masa (como tortilla de maíz)",n:""},
+  "tortilla ó tostada":{g:"cereal",a:"tortilla ó tostada",eq:"1 tortilla de maíz (30 g) ó 1 tostada de maíz (20 g)",n:""},
+  "tostada horneada (salmas)":{g:"cereal",a:"tostada horneada (Salmas)",eq:"20 g",n:""},
+  "plátano":{g:"fruta",a:"plátano",eq:"½ pieza (54 g)",n:""},
+  "papaya":{g:"fruta",a:"papaya",eq:"140 g (≈ 1 taza)",n:""},
+  "fresa":{g:"fruta",a:"fresa",eq:"200 g",n:""},
+  "manzana":{g:"fruta",a:"manzana",eq:"1 pieza (100 g)",n:""},
+  "mango":{g:"fruta",a:"mango",eq:"½ pieza (110 g)",n:""},
+  "piña":{g:"fruta",a:"piña",eq:"124 g (≈ 1 taza)",n:""},
+  "melón":{g:"fruta",a:"melón",eq:"160 g (≈ 1 taza)",n:""},
+  "fresas":{g:"fruta",a:"fresas",eq:"1 taza",n:""},
+  "kiwi":{g:"fruta",a:"kiwi",eq:"110 g",n:""},
+  "a elegir":{g:"verdura",a:"a elegir",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "berries":{g:"fruta",a:"berries",eq:"1 taza",n:""},
+  "frutos rojos":{g:"fruta",a:"frutos rojos",eq:"100 g (ref. blueberries)",n:""},
+  "arándano":{g:"fruta",a:"arándano",eq:"100 g",n:""},
+  "durazno":{g:"fruta",a:"durazno",eq:"130 g",n:""},
+  "fresas ó berries":{g:"fruta",a:"fresas ó berries",eq:"1 taza",n:""},
+  "uva":{g:"fruta",a:"uva",eq:"90 g",n:""},
+  "ciruela":{g:"fruta",a:"ciruela",eq:"2 pzas (90 g)",n:""},
+  "guayaba":{g:"fruta",a:"guayaba",eq:"125 g",n:""},
+  "mandarina":{g:"fruta",a:"mandarina",eq:"128 g",n:""},
+  "pera":{g:"fruta",a:"pera",eq:"80 g",n:""},
+  "sandía":{g:"fruta",a:"sandía",eq:"160 g picada",n:""},
+  "toronja":{g:"fruta",a:"toronja",eq:"½ pza (180 g)",n:""},
+  "tuna":{g:"fruta",a:"tuna",eq:"2 pzas (140 g)",n:""},
+  "piña ó papaya ó melón":{g:"fruta",a:"piña ó papaya ó melón",eq:"1 taza",n:""},
+  "plátano ó papaya":{g:"fruta",a:"plátano ó papaya",eq:"½ pieza",n:""},
+  "açaí + plátano":{g:"fruta",a:"açaí + plátano",eq:"plátano 54 g; açaí 100 g pulpa",n:""},
+  "papaya ó melón":{g:"fruta",a:"papaya ó melón",eq:"1 taza",n:""},
+  "fresas ó kiwi ó piña":{g:"fruta",a:"fresas ó kiwi ó piña",eq:"1 taza",n:""},
+  "fresas ó plátano ó manzana":{g:"fruta",a:"fresas ó plátano ó manzana",eq:"1 taza",n:""},
+  "coco":{g:"fruta",a:"coco",eq:"Coco = grasa (no fruta)",n:""},
+  "manzana verde":{g:"fruta",a:"manzana verde",eq:"100 g",n:""},
+  "fresas ó manzana":{g:"fruta",a:"fresas ó manzana",eq:"1 taza",n:""},
+  "fresas ó kiwi":{g:"fruta",a:"fresas ó kiwi",eq:"1 taza",n:""},
+  "plátano + fresa":{g:"fruta",a:"plátano + fresa",eq:"plátano 54 g · fresa 200 g (por eq c/u)",n:""},
+  "aguacate":{g:"grasa",a:"aguacate",eq:"15–20 g",n:""},
+  "aceite de oliva/aguacate":{g:"grasa",a:"aceite de oliva/aguacate",eq:"1 cdita",n:""},
+  "aguacate ó aceite de oliva/aguacate":{g:"grasa",a:"aguacate ó aceite de oliva/aguacate",eq:"15–20g",n:""},
+  "mayonesa light":{g:"grasa",a:"mayonesa light",eq:"1 cda",n:""},
+  "aceite de oliva":{g:"grasa",a:"aceite de oliva",eq:"5 g (1 cdita)",n:""},
+  "aguacate ó mayonesa light":{g:"grasa",a:"aguacate ó mayonesa light",eq:"15–20g",n:""},
+  "crema de maní/spread":{g:"grasa",a:"crema de maní/spread",eq:"1 cdita",n:""},
+  "semillas":{g:"grasa",a:"semillas",eq:"1 cda",n:""},
+  "crema de cacahuate":{g:"grasa",a:"crema de cacahuate",eq:"20 g (ref. cacahuates)",n:""},
+  "almendras":{g:"grasa",a:"almendras",eq:"10 piezas",n:""},
+  "nuez":{g:"grasa",a:"nuez",eq:"10 g",n:""},
+  "chía":{g:"grasa",a:"chía",eq:"12 g (1 cda)",n:""},
+  "nueces ó almendras":{g:"grasa",a:"nueces ó almendras",eq:"6 piezas",n:""},
+  "crema de maní/spread ó almendras":{g:"grasa",a:"crema de maní/spread ó almendras",eq:"1 cdita",n:""},
+  "aguacate ó aceite de oliva/aguacate ó mayonesa light":{g:"grasa",a:"aguacate ó aceite de oliva/aguacate ó mayonesa light",eq:"15–20g",n:""},
+  "guacamole":{g:"grasa",a:"guacamole",eq:"55 g (ref. aguacate)",n:""},
+  "nueces":{g:"grasa",a:"nueces",eq:"6 piezas",n:""},
+  "queso crema":{g:"grasa",a:"queso crema",eq:"1 cda",n:""},
+  "aguacate ó aceitunas":{g:"grasa",a:"aguacate ó aceitunas",eq:"15–20g",n:""},
+  "pistache":{g:"grasa",a:"pistache",eq:"12 g (ref. semillas)",n:""},
+  "aceite de oliva/aguacate ó aceitunas":{g:"grasa",a:"aceite de oliva/aguacate ó aceitunas",eq:"1 cdita",n:""},
+  "aguacate ó nueces":{g:"grasa",a:"aguacate ó nueces",eq:"15–20g",n:""},
+  "chocolate amargo":{g:"grasa",a:"chocolate amargo",eq:"No está en la tabla",n:""},
+  "almendra":{g:"grasa",a:"almendra",eq:"12 g (10 pzas)",n:""},
+  "frutos secos (almendra/nuez/pepita)":{g:"grasa",a:"frutos secos (almendra/nuez/pepita)",eq:"15 g (1 puño)",n:""},
+  "mantequilla":{g:"grasa",a:"mantequilla",eq:"6 g",n:""},
+  "crema de maní/spread ó nueces ó almendras":{g:"grasa",a:"crema de maní/spread ó nueces ó almendras",eq:"1 cdita",n:""},
+  "aguacate ó crema de maní/spread ó almendras":{g:"grasa",a:"aguacate ó crema de maní/spread ó almendras",eq:"15–20g",n:""},
+  "leche light":{g:"lacteo",a:"leche light",eq:"240ml",n:""},
+  "yogur griego natural":{g:"lacteo",a:"yogur griego natural",eq:"200 g",n:""},
+  "leche descremada/bebida vegetal light":{g:"lacteo",a:"leche descremada/bebida vegetal light",eq:"240 ml",n:""},
+  "descremada":{g:"lacteo",a:"descremada",eq:"240 ml",n:""},
+  "agua ó leche descremada":{g:"lacteo",a:"agua ó leche descremada",eq:"Leche light 240 ml (el agua no suma eq)",n:""},
+  "leche descremada":{g:"lacteo",a:"leche descremada",eq:"240 ml",n:""},
+  "hummus":{g:"leguminosa",a:"hummus",eq:"40 g (2 cdas)",n:""},
+  "frijol":{g:"leguminosa",a:"frijol",eq:"85 g",n:""},
+  "garbanzo":{g:"leguminosa",a:"garbanzo",eq:"80 g",n:""},
+  "edamame":{g:"leguminosa",a:"edamame",eq:"85 g (ref. frijol)",n:""},
+  "lentejas":{g:"leguminosa",a:"lentejas",eq:"85 g",n:""},
+  "salsa":{g:"libres",a:"salsa",eq:"",n:""},
+  "limon":{g:"libres",a:"limon",eq:"",n:""},
+  "canela, vainilla":{g:"libres",a:"canela, vainilla",eq:"",n:""},
+  "vainilla":{g:"libres",a:"vainilla",eq:"",n:""},
+  "spray":{g:"libres",a:"spray",eq:"",n:""},
+  "canela":{g:"libres",a:"canela",eq:"",n:""},
+  "cafe":{g:"libres",a:"cafe",eq:"",n:""},
+  "chile":{g:"libres",a:"chile",eq:"",n:""},
+  "limon, chile":{g:"libres",a:"limon, chile",eq:"",n:""},
+  "especias":{g:"libres",a:"especias",eq:"",n:""},
+  "chile, chamoy":{g:"libres",a:"chile, chamoy",eq:"",n:""},
+  "limon, vainilla":{g:"libres",a:"limon, vainilla",eq:"",n:""},
+  "salsa, spray":{g:"libres",a:"salsa, spray",eq:"",n:""},
+  "— (no parece un platillo)":{g:"libres",a:"— (No parece un platillo)",eq:"N/A",n:""},
+  "cafe, canela, vainilla":{g:"libres",a:"cafe, canela, vainilla",eq:"",n:""},
+  "aerosol":{g:"libres",a:"aerosol",eq:"",n:""},
+  "pollo":{g:"proteina",a:"pollo",eq:"30g cocido",n:"≈ 30g cocido"},
+  "pavo":{g:"proteina",a:"pavo",eq:"30g",n:"≈ 30 g cocido · ≈ 2 rebanadas"},
+  "atún":{g:"proteina",a:"atún",eq:"30g",n:"≈ 30 g cocido"},
+  "salmón":{g:"proteina",a:"salmón",eq:"30g",n:"≈ 30 g cocido"},
+  "proteína en polvo":{g:"proteina",a:"proteína en polvo",eq:"½ scoop",n:""},
+  "lomo de cerdo":{g:"proteina",a:"lomo de cerdo",eq:"30 g cocido",n:"≈ 30 g cocido"},
+  "huevo":{g:"proteina",a:"huevo",eq:"1 pza",n:""},
+  "queso panela":{g:"proteina",a:"queso panela",eq:"30g",n:""},
+  "res":{g:"proteina",a:"res",eq:"30 g cocido",n:"≈ 30 g cocido"},
+  "queso panela ó pavo":{g:"proteina",a:"queso panela ó pavo",eq:"30g",n:""},
+  "pescado":{g:"proteina",a:"pescado",eq:"30g cocido",n:"≈ 30g cocido"},
+  "clara de huevo ó huevo":{g:"proteina",a:"clara de huevo ó huevo",eq:"60ml",n:""},
+  "tofu":{g:"proteina",a:"tofu",eq:"50 g",n:""},
+  "queso panela ó pollo":{g:"proteina",a:"queso panela ó pollo",eq:"30g",n:""},
+  "pavo ó huevo":{g:"proteina",a:"pavo ó huevo",eq:"30g",n:"≈ 2 rebanadas"},
+  "queso cottage":{g:"proteina",a:"queso cottage",eq:"2 cdas (≈ 30 g)",n:""},
+  "clara de huevo":{g:"proteina",a:"clara de huevo",eq:"60ml",n:""},
+  "pollo ó salmón":{g:"proteina",a:"pollo ó salmón",eq:"30g cocido",n:"≈ 30g cocido"},
+  "queso feta ó huevo":{g:"proteina",a:"queso feta ó huevo",eq:"30g",n:""},
+  "requesón":{g:"proteina",a:"requesón",eq:"2 cdas (≈ 40 g)",n:""},
+  "queso panela ó huevo":{g:"proteina",a:"queso panela ó huevo",eq:"30g",n:""},
+  "queso feta ó clara de huevo ó huevo":{g:"proteina",a:"queso feta ó clara de huevo ó huevo",eq:"30g",n:""},
+  "requesón ó pavo":{g:"proteina",a:"requesón ó pavo",eq:"2 cdas (40g)",n:""},
+  "pollo ó carne":{g:"proteina",a:"pollo ó carne",eq:"30g cocido",n:"≈ 30g cocido"},
+  "queso panela ó pollo ó huevo":{g:"proteina",a:"queso panela ó pollo ó huevo",eq:"30g",n:""},
+  "requesón ó huevo":{g:"proteina",a:"requesón ó huevo",eq:"2 cdas (40g)",n:""},
+  "jocoque ó huevo":{g:"proteina",a:"jocoque ó huevo",eq:"3 cdas",n:""},
+  "pollo ó bistec":{g:"proteina",a:"pollo ó bistec",eq:"30g cocido",n:"≈ 30g cocido"},
+  "pollo ó atún ó salmón":{g:"proteina",a:"pollo ó atún ó salmón",eq:"30g cocido",n:"≈ 30g cocido"},
+  "queso oaxaca ó pollo":{g:"proteina",a:"queso oaxaca ó pollo",eq:"30g",n:""},
+  "pollo ó atún":{g:"proteina",a:"pollo ó atún",eq:"30g cocido",n:"≈ 30g cocido"},
+  "carne":{g:"proteina",a:"carne",eq:"30g cocida",n:"≈ 30g cocida"},
+  "jocoque ó salmón":{g:"proteina",a:"jocoque ó salmón",eq:"3 cdas",n:""},
+  "requesón ó pollo":{g:"proteina",a:"requesón ó pollo",eq:"2 cdas (40g)",n:""},
+  "cecina ó bistec":{g:"proteina",a:"cecina ó bistec",eq:"30g",n:""},
+  "pollo ó pescado":{g:"proteina",a:"pollo ó pescado",eq:"30g cocido",n:"≈ 30g cocido"},
+  "queso feta ó salmón":{g:"proteina",a:"queso feta ó salmón",eq:"30g",n:""},
+  "pollo ó huevo":{g:"proteina",a:"pollo ó huevo",eq:"30g cocido",n:"≈ 30g cocido"},
+  "queso panela ó clara de huevo":{g:"proteina",a:"queso panela ó clara de huevo",eq:"30g",n:""},
+  "pavo ó clara de huevo ó huevo":{g:"proteina",a:"pavo ó clara de huevo ó huevo",eq:"30g",n:"≈ 2 rebanadas"},
+  "jocoque ó pavo":{g:"proteina",a:"jocoque ó pavo",eq:"3 cdas",n:""},
+  "requesón ó atún":{g:"proteina",a:"requesón ó atún",eq:"2 cdas (40g)",n:""},
+  "requesón ó salmón":{g:"proteina",a:"requesón ó salmón",eq:"2 cdas (40g)",n:""},
+  "queso panela ó pollo ó pavo":{g:"proteina",a:"queso panela ó pollo ó pavo",eq:"30g",n:""},
+  "bistec":{g:"proteina",a:"bistec",eq:"30g",n:""},
+  "cecina":{g:"proteina",a:"cecina",eq:"30g",n:""},
+  "queso panela ó queso oaxaca ó pavo":{g:"proteina",a:"queso panela ó queso oaxaca ó pavo",eq:"30g",n:""},
+  "pescado ó atún":{g:"proteina",a:"pescado ó atún",eq:"30g cocido",n:"≈ 30g cocido"},
+  "queso panela ó pollo ó bistec":{g:"proteina",a:"queso panela ó pollo ó bistec",eq:"30g",n:""},
+  "claras":{g:"proteina",a:"claras",eq:"2 claras (60 g)",n:""},
+  "salmón ó clara de huevo ó huevo":{g:"proteina",a:"salmón ó clara de huevo ó huevo",eq:"30g",n:""},
+  "queso cottage ó pavo":{g:"proteina",a:"queso cottage ó pavo",eq:"2 cdas",n:""},
+  "queso panela ó queso feta ó pollo":{g:"proteina",a:"queso panela ó queso feta ó pollo",eq:"30g",n:""},
+  "pescado (filete)":{g:"proteina",a:"pescado (filete)",eq:"30 g cocido",n:"≈ 30 g cocido"},
+  "clara de huevo ó huevo ó proteína en polvo":{g:"proteina",a:"clara de huevo ó huevo ó proteína en polvo",eq:"60ml",n:""},
+  "queso cottage ó huevo":{g:"proteina",a:"queso cottage ó huevo",eq:"2 cdas",n:""},
+  "queso cottage ó clara de huevo":{g:"proteina",a:"queso cottage ó clara de huevo",eq:"2 cdas",n:""},
+  "queso panela ó bistec":{g:"proteina",a:"queso panela ó bistec",eq:"30g",n:""},
+  "salmón ó huevo":{g:"proteina",a:"salmón ó huevo",eq:"30g",n:""},
+  "queso oaxaca ó pavo":{g:"proteina",a:"queso oaxaca ó pavo",eq:"30g",n:""},
+  "queso panela ó pavo ó atún":{g:"proteina",a:"queso panela ó pavo ó atún",eq:"30g",n:""},
+  "camarón":{g:"proteina",a:"camarón",eq:"30 g cocido",n:"≈ 30 g cocido"},
+  "res (barbacoa)":{g:"proteina",a:"res (barbacoa)",eq:"30 g cocido",n:"≈ 30 g cocido"},
+  "atún ó salmón ó proteína en polvo":{g:"proteina",a:"atún ó salmón ó proteína en polvo",eq:"30g",n:""},
+  "pollo ó proteína en polvo":{g:"proteina",a:"pollo ó proteína en polvo",eq:"30g cocido",n:"≈ 30g cocido"},
+  "requesón ó pollo ó carne":{g:"proteina",a:"requesón ó pollo ó carne",eq:"2 cdas (40g)",n:""},
+  "queso oaxaca ó requesón ó pollo":{g:"proteina",a:"queso oaxaca ó requesón ó pollo",eq:"30g",n:""},
+  "pollo ó pavo":{g:"proteina",a:"pollo ó pavo",eq:"30g cocido",n:"≈ 30g cocido"},
+  "queso panela ó queso oaxaca ó requesón":{g:"proteina",a:"queso panela ó queso oaxaca ó requesón",eq:"30g",n:""},
+  "requesón ó pollo ó pavo":{g:"proteina",a:"requesón ó pollo ó pavo",eq:"2 cdas (40g)",n:""},
+  "pollo ó cecina ó huevo":{g:"proteina",a:"pollo ó cecina ó huevo",eq:"30g cocido",n:"≈ 30g cocido"},
+  "queso panela ó queso oaxaca ó clara de huevo":{g:"proteina",a:"queso panela ó queso oaxaca ó clara de huevo",eq:"30g",n:""},
+  "queso oaxaca ó clara de huevo ó huevo":{g:"proteina",a:"queso oaxaca ó clara de huevo ó huevo",eq:"30g",n:""},
+  "carne ó proteína en polvo":{g:"proteina",a:"carne ó proteína en polvo",eq:"30g cocida",n:"≈ 30g cocida"},
+  "pollo ó pescado ó huevo":{g:"proteina",a:"pollo ó pescado ó huevo",eq:"30g cocido",n:"≈ 30g cocido"},
+  "queso panela ó atún ó huevo":{g:"proteina",a:"queso panela ó atún ó huevo",eq:"30g",n:""},
+  "queso feta":{g:"proteina",a:"queso feta",eq:"30g",n:""},
+  "queso panela ó requesón":{g:"proteina",a:"queso panela ó requesón",eq:"30g",n:""},
+  "queso oaxaca ó bistec":{g:"proteina",a:"queso oaxaca ó bistec",eq:"30g",n:""},
+  "hígado":{g:"proteina",a:"hígado",eq:"30 g cocido",n:"≈ 30 g cocido"},
+  "clara de huevo ó proteína en polvo":{g:"proteina",a:"clara de huevo ó proteína en polvo",eq:"60ml",n:""},
+  "queso cottage ó clara de huevo ó huevo":{g:"proteina",a:"queso cottage ó clara de huevo ó huevo",eq:"2 cdas",n:""},
+  "huevo ó proteína en polvo":{g:"proteina",a:"huevo ó proteína en polvo",eq:"1 pieza",n:""},
+  "queso cottage ó huevo ó proteína en polvo":{g:"proteina",a:"queso cottage ó huevo ó proteína en polvo",eq:"2 cdas",n:""},
+  "queso panela ó pollo ó cecina":{g:"proteina",a:"queso panela ó pollo ó cecina",eq:"30g",n:""},
+  "queso mozzarella ó huevo":{g:"proteina",a:"queso mozzarella ó huevo",eq:"30g",n:""},
+  "queso feta ó salmón ó huevo":{g:"proteina",a:"queso feta ó salmón ó huevo",eq:"30g",n:""},
+  "queso oaxaca ó requesón":{g:"proteina",a:"queso oaxaca ó requesón",eq:"30g",n:""},
+  "queso oaxaca ó huevo":{g:"proteina",a:"queso oaxaca ó huevo",eq:"30g",n:""},
+  "queso panela ó pavo ó huevo":{g:"proteina",a:"queso panela ó pavo ó huevo",eq:"30g",n:""},
+  "pavo ó salmón ó huevo":{g:"proteina",a:"pavo ó salmón ó huevo",eq:"30g",n:"≈ 2 rebanadas"},
+  "queso panela ó clara de huevo ó huevo":{g:"proteina",a:"queso panela ó clara de huevo ó huevo",eq:"30g",n:""},
+  "queso oaxaca ó clara de huevo":{g:"proteina",a:"queso oaxaca ó clara de huevo",eq:"30g",n:""},
+  "queso oaxaca":{g:"proteina",a:"queso oaxaca",eq:"30g",n:""},
+  "queso panela ó queso oaxaca":{g:"proteina",a:"queso panela ó queso oaxaca",eq:"30g",n:""},
+  "queso feta ó pavo":{g:"proteina",a:"queso feta ó pavo",eq:"30g",n:""},
+  "pollo ó pavo ó proteína en polvo":{g:"proteina",a:"pollo ó pavo ó proteína en polvo",eq:"30g cocido",n:"≈ 30g cocido"},
+  "jamón de pavo":{g:"proteina",a:"jamón de pavo",eq:"40 g",n:""},
+  "queso panela ó salmón":{g:"proteina",a:"queso panela ó salmón",eq:"30g",n:""},
+  "queso mozzarella ó atún":{g:"proteina",a:"queso mozzarella ó atún",eq:"30g",n:""},
+  "queso panela ó queso oaxaca ó pollo":{g:"proteina",a:"queso panela ó queso oaxaca ó pollo",eq:"30g",n:""},
+  "atún ó salmón":{g:"proteina",a:"atún ó salmón",eq:"30g",n:""},
+  "requesón ó pavo ó huevo":{g:"proteina",a:"requesón ó pavo ó huevo",eq:"2 cdas (40g)",n:""},
+  "queso oaxaca ó cecina ó bistec":{g:"proteina",a:"queso oaxaca ó cecina ó bistec",eq:"30g",n:""},
+  "queso oaxaca ó pescado ó bistec":{g:"proteina",a:"queso oaxaca ó pescado ó bistec",eq:"30g",n:""},
+  "pescado ó salmón":{g:"proteina",a:"pescado ó salmón",eq:"30g cocido",n:"≈ 30g cocido"},
+  "requesón ó pollo ó bistec":{g:"proteina",a:"requesón ó pollo ó bistec",eq:"2 cdas (40g)",n:""},
+  "requesón ó queso cottage":{g:"proteina",a:"requesón ó queso cottage",eq:"2 cdas (40g)",n:""},
+  "queso mozzarella ó salmón":{g:"proteina",a:"queso mozzarella ó salmón",eq:"30g",n:""},
+  "requesón ó queso cottage ó pavo":{g:"proteina",a:"requesón ó queso cottage ó pavo",eq:"2 cdas (40g)",n:""},
+  "pavo ó atún ó salmón":{g:"proteina",a:"pavo ó atún ó salmón",eq:"30g",n:"≈ 2 rebanadas"},
+  "res (bistec)":{g:"proteina",a:"res (bistec)",eq:"30 g cocido",n:"≈ 30 g cocido"},
+  "queso oaxaca ó pollo ó carne":{g:"proteina",a:"queso oaxaca ó pollo ó carne",eq:"30g",n:""},
+  "pollo ó pavo ó atún":{g:"proteina",a:"pollo ó pavo ó atún",eq:"30g cocido",n:"≈ 30g cocido"},
+  "jocoque ó clara de huevo ó huevo":{g:"proteina",a:"jocoque ó clara de huevo ó huevo",eq:"3 cdas",n:""},
+  "pollo ó clara de huevo ó huevo":{g:"proteina",a:"pollo ó clara de huevo ó huevo",eq:"30g cocido",n:"≈ 30g cocido"},
+  "queso feta ó jocoque":{g:"proteina",a:"queso feta ó jocoque",eq:"30g",n:""},
+  "verduras (a elegir)":{g:"verdura",a:"verduras (a elegir)",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "calabaza/calabacita":{g:"verdura",a:"calabaza/calabacita",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "espinaca":{g:"verdura",a:"espinaca",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "espárragos":{g:"verdura",a:"espárragos",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "ensalada":{g:"verdura",a:"ensalada",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "lechuga":{g:"verdura",a:"lechuga",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "nopal":{g:"verdura",a:"nopal",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "pepino":{g:"verdura",a:"pepino",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "verduras":{g:"verdura",a:"verduras",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "brócoli":{g:"verdura",a:"brócoli",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "zanahoria":{g:"verdura",a:"zanahoria",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "salsa roja":{g:"verdura",a:"salsa roja",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "jitomate":{g:"verdura",a:"jitomate",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "ejote":{g:"verdura",a:"ejote",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "calabaza":{g:"verdura",a:"calabaza",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "chile poblano":{g:"verdura",a:"chile poblano",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "champiñones":{g:"verdura",a:"champiñones",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "pimiento":{g:"verdura",a:"pimiento",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "coliflor":{g:"verdura",a:"coliflor",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "jícama":{g:"verdura",a:"jícama",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "pico de gallo":{g:"verdura",a:"pico de gallo",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "salsa verde":{g:"verdura",a:"salsa verde",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "cebolla":{g:"verdura",a:"cebolla",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "rajas de poblano":{g:"verdura",a:"rajas de poblano",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "jitomate/arúgula (opcional)":{g:"verdura",a:"jitomate/arúgula (opcional)",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "arúgula":{g:"verdura",a:"arúgula",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "apio":{g:"verdura",a:"apio",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "berenjena":{g:"verdura",a:"berenjena",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "verduras a elegir":{g:"verdura",a:"verduras a elegir",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "jitomate cherry":{g:"verdura",a:"jitomate cherry",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "pimiento + cebolla":{g:"verdura",a:"pimiento + cebolla",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "verduras asadas":{g:"verdura",a:"verduras asadas",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "nopal asado":{g:"verdura",a:"nopal asado",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "cebolla morada":{g:"verdura",a:"cebolla morada",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "betabel":{g:"verdura",a:"betabel",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "chícharo":{g:"verdura",a:"chícharo",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "flor de calabaza":{g:"verdura",a:"flor de calabaza",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "poblano":{g:"verdura",a:"poblano",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "salsa verde y roja":{g:"verdura",a:"salsa verde y roja",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "mix verde (lechuga, jitomate, pepino)":{g:"verdura",a:"mix verde (lechuga, jitomate, pepino)",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "kale":{g:"verdura",a:"kale",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "lechuga, jitomate, pepino, zanahoria":{g:"verdura",a:"lechuga, jitomate, pepino, zanahoria",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "verduras mixtas":{g:"verdura",a:"verduras mixtas",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "jitomate + pepino + cebolla morada":{g:"verdura",a:"jitomate + pepino + cebolla morada",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "papa, zanahoria, chícharo":{g:"verdura",a:"papa, zanahoria, chícharo",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "jitomate/cebolla/chile ó rajas":{g:"verdura",a:"jitomate/cebolla/chile ó rajas",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "espinaca + jitomate":{g:"verdura",a:"espinaca + jitomate",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "calabacita":{g:"verdura",a:"calabacita",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "champiñón":{g:"verdura",a:"champiñón",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "pepino + zanahoria":{g:"verdura",a:"pepino + zanahoria",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "pepino/aguacate":{g:"verdura",a:"pepino/aguacate",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "ensalada verde":{g:"verdura",a:"ensalada verde",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "pimiento, brócoli, zanahoria":{g:"verdura",a:"pimiento, brócoli, zanahoria",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "caldo de jitomate":{g:"verdura",a:"caldo de jitomate",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "zanahoria, calabaza, apio":{g:"verdura",a:"zanahoria, calabaza, apio",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "lechuga/pepino":{g:"verdura",a:"lechuga/pepino",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "lechuga, jitomate":{g:"verdura",a:"lechuga, jitomate",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "pimiento, calabaza, cebolla, brócoli":{g:"verdura",a:"pimiento, calabaza, cebolla, brócoli",eq:"al gusto (libre)",n:"½ tza cocida / 1 cruda"},
+  "yogurt natural":{g:"lacteo",a:"yogurt natural",eq:"240 g (≈ 1 taza)",n:"sin azúcar"}
+};
+// Busca un alimento de un grupo por nombre. Exacto primero; si no, por puntaje de
+// palabras compartidas (robusto ante variaciones de la IA). Devuelve {g,a,eq,n} o null.
+function _aliBuscar(grupo, termino){
+  var t=(termino||"").toString().toLowerCase().trim(); if(!t) return null;
+  var re=/[^0-9a-záéíóúñü]+/;
+  var tw=t.split(re).filter(function(w){return w.length>2;});
+  var best=null, bestSc=-1, bestLen=1e9;
+  for (var k in TABLA_ALIMENTOS){ var al=TABLA_ALIMENTOS[k]; if (al.g!==grupo) continue;
+    if (k===t) return al;
+    var kw=k.split(re).filter(function(w){return w.length>2;});
+    var sc=0, i; for(i=0;i<tw.length;i++){ if(kw.indexOf(tw[i])!==-1) sc++; }
+    if (k.indexOf(t)!==-1 || t.indexOf(k)!==-1) sc+=0.5;
+    if (sc>bestSc || (sc===bestSc && k.length<bestLen)){ best=al; bestSc=sc; bestLen=k.length; } }
+  return (bestSc>0)?best:null;
+}
+// Arma "Preparación y gramajes" desde la seleccion estructurada de la IA + los equivalentes
+// del tiempo (eq[]). Reusa _ceqG, _cescala y _CLBL ya existentes. Devuelve {prep, avisos}.
+function armarPrepV2(seleccion, eq, metodo){
+  var ORD=["cereal","proteina","leguminosa","verdura","fruta","grasa","lacteo","azucar"];
+  var lineas=[], avisos=[], i, g, n, sel, al, cant;
+  for (i=0;i<ORD.length;i++){ g=ORD[i]; n=_ceqG(g,eq);
+    if (n>0 && g!=="verdura" && !(seleccion && seleccion[g])) avisos.push("Falta cubrir el grupo "+(_CLBL[g]||g)+" ("+n+" eq)"); }
+  for (i=0;i<ORD.length;i++){ g=ORD[i]; sel=seleccion && seleccion[g]; if(!sel) continue; n=_ceqG(g,eq);
+    if (n<=0 && g!=="verdura") continue;
+    al=_aliBuscar(g, sel);
+    if (!al){ lineas.push((_CLBL[g]||g)+': '+sel+' — (no esta en la tabla · verificar / Extra)'); avisos.push('"'+sel+'" no esta en la tabla'); continue; }
+    cant = (g==="verdura") ? "al gusto" : _cescala(al.eq, n);
+    lineas.push((_CLBL[g]||g)+': '+al.a+' — '+cant+(al.n?(' ('+al.n+')'):''));
+  }
+  return { prep: lineas.join("\n") + (metodo?("\n\nPreparacion: "+metodo):""), avisos: avisos };
+}
+
+// Bandera del motor de menús v2 (OFF por defecto). Dos formas de prenderla:
+//  - REACT_APP_MENUS_V2=true            -> toda la instancia (todos los usuarios).
+//  - REACT_APP_MENUS_V2_EMAILS=a@x,b@y  -> SOLO esos correos (lista separada por comas).
+// Con EMAILS, v2 se activa unicamente cuando inicia sesion uno de esos correos; el resto
+// (p. ej. la nutriologa de la instancia) sigue con el flujo viejo.
+const _MENUS_V2_ALL = (typeof process!=='undefined' && process.env && String(process.env.REACT_APP_MENUS_V2||'').toLowerCase()==='true');
+const _MENUS_V2_EMAILS = ((typeof process!=='undefined' && process.env && process.env.REACT_APP_MENUS_V2_EMAILS) || '').toLowerCase().split(',').map(function(s){return s.trim();}).filter(Boolean);
+function _emailActual(){ try { var u = getAuth().currentUser; return (u && u.email) ? String(u.email).toLowerCase() : ''; } catch(e){ return ''; } }
+function _menusV2Activo(){ if (_MENUS_V2_ALL) return true; if (_MENUS_V2_EMAILS.length){ var e=_emailActual(); return !!e && _MENUS_V2_EMAILS.indexOf(e)!==-1; } return false; }
+// Catálogo de alimentos por grupo (nombres) que se envía a la IA en v2.
+function _catalogoV2(){ var cat={}; for (var k in TABLA_ALIMENTOS){ var a=TABLA_ALIMENTOS[k]; (cat[a.g]=cat[a.g]||[]).push(a.a); } return cat; }
+// Cuerpo extra de la petición en v2 (bandera + catálogo). Vacío si v2 está apagado.
+function _bodyV2(){ return _menusV2Activo() ? { v2: true, catalogo: _catalogoV2() } : {}; }
+// Prep de una opción: en v2 se arma desde la selección estructurada (alimentos+metodo);
+// si no, se usa la prep tal cual (flujo viejo). Nunca rompe: ante cualquier falla, cae al viejo.
+function _prepOpV2(o, eq){ try { if (_menusV2Activo() && o && o.alimentos) return armarPrepV2(o.alimentos, eq, o.metodo||'').prep; } catch(e){} return (o && o.prep) || ''; }
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -657,7 +1055,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
       });
       const res = await fetchIA(url, {
         method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'generarMenusIA', objetivo: patient.objetivo || '', consideraciones: (consideracionGral || '').trim(), totales: plan.totales || {}, tiempos: payloadTiempos, nOpciones, gustos: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.leGusta) || '').trim(), disgustos: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.noLeGusta) || '').trim(), alergias: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.alergias) || '').trim() }),
+        body: JSON.stringify({ action: 'generarMenusIA', objetivo: patient.objetivo || '', consideraciones: (consideracionGral || '').trim(), totales: plan.totales || {}, tiempos: payloadTiempos, nOpciones, gustos: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.leGusta) || '').trim(), disgustos: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.noLeGusta) || '').trim(), alergias: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.alergias) || '').trim(), ..._bodyV2() }),
         redirect: 'follow',
       });
       let data; try { data = JSON.parse(await res.text()); } catch (_) { data = { ok: false, error: 'Respuesta no válida del servidor.' }; }
@@ -676,7 +1074,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
           usados[ridx] = true;
           const r = aiList[ridx];
           if (!r || !Array.isArray(r.opciones)) return;
-          const ops = r.opciones.slice(0, nOpciones).map(o => conFotoAuto({ nombre: tituloOracion(o && o.nombre), prep: (o && o.prep) || '' }));
+          const eqT = (next[origIdx] && next[origIdx].eq) || []; const ops = r.opciones.slice(0, nOpciones).map(o => conFotoAuto({ nombre: tituloOracion(o && o.nombre), prep: _prepOpV2(o, eqT) }));
           while (ops.length < nOpciones) ops.push(nuevaOpcion());
           next[origIdx] = { ...next[origIdx], opciones: ops };
         });
@@ -750,13 +1148,13 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
       const payloadTiempos = [{ nombre: t.nombre, hora: t.hora, indicacion: indOp, equivalentes, objetivoMacros: { kcal: r0(en.kcal), prot: r0(en.prot), lip: r0(en.lip), hc: r0(en.hc) }, evitar }];
       const res = await fetchIA(url, {
         method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'generarMenusIA', regenerar: true, objetivo: patient.objetivo || '', consideraciones: (consideracionGral || '').trim(), totales: plan.totales || {}, tiempos: payloadTiempos, nOpciones: 1, gustos: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.leGusta) || '').trim(), disgustos: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.noLeGusta) || '').trim(), alergias: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.alergias) || '').trim() }),
+        body: JSON.stringify({ action: 'generarMenusIA', regenerar: true, objetivo: patient.objetivo || '', consideraciones: (consideracionGral || '').trim(), totales: plan.totales || {}, tiempos: payloadTiempos, nOpciones: 1, gustos: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.leGusta) || '').trim(), disgustos: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.noLeGusta) || '').trim(), alergias: ((patient.historia && patient.historia.dietetica && patient.historia.dietetica.alergias) || '').trim(), ..._bodyV2() }),
         redirect: 'follow',
       });
       let data; try { data = JSON.parse(await res.text()); } catch (_) { data = { ok: false, error: 'Respuesta no válida del servidor.' }; }
       const nueva = data && data.ok && Array.isArray(data.tiempos) && data.tiempos[0] && Array.isArray(data.tiempos[0].opciones) ? data.tiempos[0].opciones[0] : null;
       if (!nueva) throw new Error((data && data.error) || 'No se recibió la opción.');
-      const patchOp = { nombre: tituloOracion(nueva.nombre), prep: nueva.prep || '' };
+      const patchOp = { nombre: tituloOracion(nueva.nombre), prep: _prepOpV2(nueva, (tiempos[idx] && tiempos[idx].eq) || []) };
       // Al regenerar se obtiene un platillo NUEVO, así que la foto anterior ya no
       // aplica: se re-empareja siempre por el nuevo nombre (sin importar fotoAuto).
       patchOp.fotoKey = matchFotoKey(patchOp.nombre); patchOp.fotoAuto = true;
