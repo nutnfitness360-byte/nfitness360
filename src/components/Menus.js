@@ -534,8 +534,8 @@ function armarPrepV2(seleccion, eq, metodo){
 //  - REACT_APP_MENUS_V2_EMAILS=a@x,b@y  -> SOLO esos correos (lista separada por comas).
 // Con EMAILS, v2 se activa unicamente cuando inicia sesion uno de esos correos; el resto
 // (p. ej. la nutriologa de la instancia) sigue con el flujo viejo.
-const _MENUS_V2_ALL = (typeof process!=='undefined' && process.env && String(process.env.REACT_APP_MENUS_V2||'').toLowerCase()==='true');
-const _MENUS_V2_EMAILS = ((typeof process!=='undefined' && process.env && process.env.REACT_APP_MENUS_V2_EMAILS) || '').toLowerCase().split(',').map(function(s){return s.trim();}).filter(Boolean);
+const _MENUS_V2_ALL = (String(process.env.REACT_APP_MENUS_V2||'').toLowerCase()==='true');
+const _MENUS_V2_EMAILS = ((process.env.REACT_APP_MENUS_V2_EMAILS) || '').toLowerCase().split(',').map(function(s){return s.trim();}).filter(Boolean);
 function _emailActual(){ try { var u = getAuth().currentUser; return (u && u.email) ? String(u.email).toLowerCase() : ''; } catch(e){ return ''; } }
 function _menusV2Activo(){ if (_MENUS_V2_ALL) return true; if (_MENUS_V2_EMAILS.length){ var e=_emailActual(); return !!e && _MENUS_V2_EMAILS.indexOf(e)!==-1; } return false; }
 // Catálogo de alimentos por grupo (nombres) que se envía a la IA en v2.
