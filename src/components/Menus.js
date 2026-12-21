@@ -5,7 +5,7 @@ import { getAuth } from 'firebase/auth';
 import { buildReportHTML, generarPorcionesTexto, esPorciones } from '../report/reporteHTML';
 import { cargarPerfilPdf } from '../utils/multiTenant';
 import { matchFotoKey, buscarFotos, fotoUrl, fotosDataMap, setBancoCustom, keysDeNombre, slugPlatillo } from '../utils/matchFoto';
-import { RECETARIO_V2 } from '../data/recetarioLimpio';
+import RECETARIO_V2 from '../data/recetarioLimpio';
 import HistoriaClinica from './HistoriaClinica';
 import { puede, iaMenusLimite } from '../utils/plan';
 const IA_MENUS_ON = puede('iaMenus');
