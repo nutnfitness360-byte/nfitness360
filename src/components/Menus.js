@@ -5,6 +5,7 @@ import { getAuth } from 'firebase/auth';
 import { buildReportHTML, generarPorcionesTexto, esPorciones } from '../report/reporteHTML';
 import { cargarPerfilPdf } from '../utils/multiTenant';
 import { matchFotoKey, buscarFotos, fotoUrl, fotosDataMap, setBancoCustom, keysDeNombre, slugPlatillo } from '../utils/matchFoto';
+import { RECETARIO_V2 } from '../data/recetarioLimpio';
 import HistoriaClinica from './HistoriaClinica';
 import { puede, iaMenusLimite } from '../utils/plan';
 const IA_MENUS_ON = puede('iaMenus');
@@ -511,6 +512,9 @@ function _bodyV2(){ return _menusV2Activo() ? { v2: true, catalogo: _catalogoV2(
 // Prep de una opción: en v2 se arma desde la selección estructurada (alimentos+metodo);
 // si no, se usa la prep tal cual (flujo viejo). Nunca rompe: ante cualquier falla, cae al viejo.
 function _prepOpV2(o, eq){ try { if (_menusV2Activo() && o && o.alimentos) return armarPrepV2(o.alimentos, eq, o.metodo||'').prep; } catch(e){} return (o && o.prep) || ''; }
+// Recetario LIMPIO v2: busca un platillo por nombre normalizado -> {s:{grupo:alimento}, p:metodo} o null.
+function _recNorm(s){ return _cnorm(s).replace(/\s+/g, ' '); }
+function _recV2(nombre){ try { return RECETARIO_V2[_recNorm(nombre)] || null; } catch(e){ return null; } }
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -850,7 +854,10 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
   const elegirPlatilloSugerido = (idx, oi, f) => {
     const patch = { fotoKey: f.file || '', fotoAuto: false };
     if (f.label) patch.nombre = f.label;
-    if (f.receta) patch.prep = prepConGramajes(f.label || f.nombre || '', (tiempos[idx] && tiempos[idx].eq) || [], f.receta);
+    const _eqSel = (tiempos[idx] && tiempos[idx].eq) || [];
+    const _rv = _menusV2Activo() ? _recV2(f.label || f.nombre || '') : null;
+    if (_rv) { patch.prep = armarPrepV2(_rv.s, _eqSel, _rv.p || '').prep; patch.alimentos = _rv.s; patch.metodo = _rv.p || ''; }
+    else if (f.receta) patch.prep = prepConGramajes(f.label || f.nombre || '', _eqSel, f.receta);
     setOpcion(idx, oi, patch);
     setSugerFoto(null);
     setAvisoReceta(a => (a && a.idx === idx && a.oi === oi) ? null : a);
@@ -870,6 +877,19 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
       const o = (t.opciones && t.opciones[oi]) || {};
       const nombre = (o.nombre || '').trim();
       if (!nombre || (o.prep || '').trim()) return ts;   // ya tiene preparación o no hay nombre
+      const rvAuto = _menusV2Activo() ? _recV2(nombre) : null;
+      if (rvAuto) {
+        cambio = true;
+        return ts.map((tt, i) => i !== idx ? tt : {
+          ...tt,
+          opciones: (tt.opciones || []).map((oo, k) => {
+            if (k !== oi) return oo;
+            const patch = { ...oo, prep: armarPrepV2(rvAuto.s, t.eq, rvAuto.p || '').prep, alimentos: rvAuto.s, metodo: rvAuto.p || '' };
+            if (!oo.fotoKey) { const fk = matchFotoKey(nombre); if (fk) { patch.fotoKey = fk; patch.fotoAuto = true; } }
+            return patch;
+          }),
+        });
+      }
       const sug = buscarFotos(nombre, 6);
       if (!sug || !sug.length) return ts;
       const norm = (s) => (s || '').toString().trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -905,6 +925,14 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
     if (!(o.nombre || '').trim() && !(o.prep || '').trim()) { setRep('Escribe o carga primero el platillo (nombre y preparación) para poder ajustar sus gramajes.'); return; }
     const equivalentes = t.eq.map((n, g) => ({ grupo: GRUPOS[g][0], n: round2(num(n)) })).filter(x => x.n > 0);
     if (!equivalentes.length) { setRep('Este tiempo no tiene equivalentes asignados; no hay a qué ajustar los gramajes.'); return; }
+    // v2: si la opción trae su selección estructurada (alimentos), recalcula con armarPrepV2
+    // (determinista, cualquier platillo, todos los grupos). Es el flujo nuevo del recetario limpio.
+    if (o.alimentos && typeof o.alimentos === 'object' && Object.keys(o.alimentos).length) {
+      const prepV2 = armarPrepV2(o.alimentos, t.eq, o.metodo || '').prep;
+      setOpcion(idx, oi, { prep: prepV2 }); touch();
+      setRep('Gramajes de la opción ' + (oi + 1) + ' de ' + t.nombre + ' ajustados (cálculo exacto v2). Revísalos antes de guardar.');
+      return;
+    }
     // Si el platillo está estructurado, ajustamos con el MOTOR DETERMINISTA (mismo formato que el
     // auto-cargado, instantáneo y sin IA). Solo caemos a la IA para platillos no estructurados.
     if (COMPONENTES[_cnorm(o.nombre || '')]) {
@@ -1074,7 +1102,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
           usados[ridx] = true;
           const r = aiList[ridx];
           if (!r || !Array.isArray(r.opciones)) return;
-          const eqT = (next[origIdx] && next[origIdx].eq) || []; const ops = r.opciones.slice(0, nOpciones).map(o => conFotoAuto({ nombre: tituloOracion(o && o.nombre), prep: _prepOpV2(o, eqT) }));
+          const eqT = (next[origIdx] && next[origIdx].eq) || []; const ops = r.opciones.slice(0, nOpciones).map(o => conFotoAuto({ nombre: tituloOracion(o && o.nombre), prep: _prepOpV2(o, eqT), alimentos: (o && o.alimentos) || null, metodo: (o && o.metodo) || '' }));
           while (ops.length < nOpciones) ops.push(nuevaOpcion());
           next[origIdx] = { ...next[origIdx], opciones: ops };
         });
@@ -1154,7 +1182,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
       let data; try { data = JSON.parse(await res.text()); } catch (_) { data = { ok: false, error: 'Respuesta no válida del servidor.' }; }
       const nueva = data && data.ok && Array.isArray(data.tiempos) && data.tiempos[0] && Array.isArray(data.tiempos[0].opciones) ? data.tiempos[0].opciones[0] : null;
       if (!nueva) throw new Error((data && data.error) || 'No se recibió la opción.');
-      const patchOp = { nombre: tituloOracion(nueva.nombre), prep: _prepOpV2(nueva, (tiempos[idx] && tiempos[idx].eq) || []) };
+      const patchOp = { nombre: tituloOracion(nueva.nombre), prep: _prepOpV2(nueva, (tiempos[idx] && tiempos[idx].eq) || []), alimentos: (nueva && nueva.alimentos) || null, metodo: (nueva && nueva.metodo) || '' };
       // Al regenerar se obtiene un platillo NUEVO, así que la foto anterior ya no
       // aplica: se re-empareja siempre por el nuevo nombre (sin importar fotoAuto).
       patchOp.fotoKey = matchFotoKey(patchOp.nombre); patchOp.fotoAuto = true;
@@ -1756,7 +1784,7 @@ export default function Menus({ patient, onBack, initialMenus = null, onGuardCha
                                 onMouseDown={e => { e.preventDefault(); elegirPlatilloSugerido(idx, oi, f); }}>
                                 <img src={fotoUrl(f.file)} alt="" style={S.sugImg} />
                                 <span style={S.sugLabel}>{f.label}</span>
-                                {f.receta ? <span style={S.sugTag}>receta</span> : null}
+                                {(_menusV2Activo() ? _recV2(f.label) : f.receta) ? <span style={S.sugTag}>receta</span> : null}
                               </button>
                             ))}
                           </div>
