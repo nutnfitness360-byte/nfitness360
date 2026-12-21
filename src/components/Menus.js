@@ -97,22 +97,25 @@ function prepConGramajes(nombre, eq, recetaOriginal){
     if (!comp) return recetaOriginal || '';
     var hayEq = Array.isArray(eq) && eq.some(function(x){ return num(x) > 0; });
     if (!hayEq) return recetaOriginal || '';
-    var out = [], orden = ['cereal','proteina','leguminosa','verdura','fruta','grasa','lacteo','azucar','libres'];
+    var frases = [], orden = ['cereal','proteina','leguminosa','verdura','fruta','grasa','lacteo','azucar','libres'];
     for (var i=0;i<orden.length;i++){ var g=orden[i]; if (!(g in comp)) continue; var info=comp[g];
-      if (typeof info === 'string'){ out.push(_CLBL[g]+': '+info+' (al gusto)'); continue; }
+      if (typeof info === 'string'){ frases.push(info+' al gusto'); continue; }
       var base=info.base||'', pe=info.por_equivalente||'';
-      if (g==='verdura'){ out.push(_CLBL[g]+': '+base+' — al gusto'); continue; }
-      var c=_cescala(pe, _ceqG(g,eq)); if (c==null) continue;
-      out.push(_CLBL[g]+': '+base+' — '+c);
+      if (g==='verdura'){ frases.push(base+' al gusto'); continue; }
+      var nq=_ceqG(g,eq); var c=_cescala(pe, nq); if (c==null) continue;
+      var eqtxt = (/al gusto/i.test(c)) ? '' : (' ('+_cfmt(nq)+' eq)');
+      frases.push(c+' de '+base+eqtxt);
     }
-    if (!out.length) return recetaOriginal || '';
-    // Extraer SOLO el método: si recetaOriginal ya trae una lista de componentes seguida de
-    // "\n\nPreparación:", nos quedamos con lo que va después (evita duplicar la lista).
+    if (!frases.length) return recetaOriginal || '';
+    // Extraer SOLO el metodo (quita una posible lista vieja antes de "Preparacion:")
     var metodo = String(recetaOriginal || '');
     var _pi = metodo.indexOf('\n\nPreparación:');
     if (_pi !== -1) metodo = metodo.slice(_pi + 2).replace(/^Preparación:\s*/, '');
-    metodo = metodo.trim();
-    return out.join('\n') + (metodo ? ('\n\nPreparación: ' + metodo) : '');
+    metodo = _limpiarMetodo(metodo);
+    var cl = 'Cantidades: '+_unirY(frases)+'.';
+    var p = metodo ? (metodo.replace(/[.\s]+$/,'')+'. '+cl) : cl;
+    p = p.charAt(0).toUpperCase()+p.slice(1);
+    return p.trim();
   } catch (e) { return recetaOriginal || ''; }
 }
 
@@ -505,7 +508,7 @@ function armarPrepV2(seleccion, eq, metodo){
     if (g==="verdura"){ frases.push(((al&&al.a)||sel)+" al gusto"); continue; }
     if (!al){ frases.push(sel+" (verificar cantidad)"); avisos.push('"'+sel+'" no esta en la tabla'); continue; }
     cant=_cescala(al.eq, n); if (cant==null) continue;
-    eqtxt = (/al gusto/i.test(cant)) ? "" : (" ("+_cfmt(n)+" eq \u00d7 "+String(al.eq).trim()+")");
+    eqtxt = (/al gusto/i.test(cant)) ? "" : (" ("+_cfmt(n)+" eq)");
     frases.push(cant+" de "+al.a+eqtxt);
   }
   var tecnica=_limpiarMetodo(metodo||"");
