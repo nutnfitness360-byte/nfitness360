@@ -102,7 +102,7 @@ function prepConGramajes(nombre, eq, recetaOriginal){
       if (typeof info === 'string'){ frases.push(info+' al gusto'); continue; }
       var base=info.base||'', pe=info.por_equivalente||'';
       if (g==='verdura'){ frases.push(base+' al gusto'); continue; }
-      var nq=_ceqG(g,eq); var c=_cescala(pe, nq); if (c==null) continue;
+      var nq=_ceqG(g,eq); var c=_cescala(pe, nq); if (c==null) continue; c=_escalaParen(c, nq);
       var eqtxt = (/al gusto/i.test(c)) ? '' : (' ('+_cfmt(nq)+' eq)');
       frases.push(c+' de '+base+eqtxt);
     }
@@ -489,7 +489,7 @@ function _aliBuscar(grupo, termino){
 function _limpiarMetodo(m){
   var s=(m||'').toString();
   s=s.replace(/~?\d+(?:[.,]\d+)?\s*[\u00bd\u00bc\u00be\u2153\u2154]?\s*(?:g|gr|grs|gramos?|kg|ml|mls|l|lt|litros?|oz|cups?|tazas?|cdas?|cucharadas?|cditas?|cdtas?|cucharaditas?|scoops?|piezas?|pzas?|pza|rebanadas?|paquetes?|porciones?)\b/gi,' ');
-  s=s.replace(/\b\d+\s+(?=[a-z\u00f1\u00e1\u00e9\u00ed\u00f3\u00fa])/gi,' ');
+  s=s.replace(/\b\d+(?:[.,]\d+)?\s+(?!(?:sandwich|sandwiches|s\u00e1ndwich|s\u00e1ndwiches|quesadillas?|tacos?|sincronizadas?|gringas?|tostadas?|molletes?|wraps?|burritos?|rollos?|hot\\s*cakes?|hotcakes?|waffles?|tortitas?|crepas?|omelettes?|licuados?|smoothies?|bowls?)\b)(?=[a-z\u00f1\u00e1\u00e9\u00ed\u00f3\u00fa])/gi,' ');
   s=s.replace(/[\u00bd\u00bc\u00be\u2153\u2154]/g,' ');
   s=s.replace(/\s*\+\s*/g,' con ').replace(/\s{2,}/g,' ').replace(/\s+([,.;:])/g,'$1').replace(/,\s*,/g,',').trim();
   return s;
@@ -497,6 +497,17 @@ function _limpiarMetodo(m){
 function _unirY(a){ if(!a.length) return ''; if(a.length===1) return a[0]; return a.slice(0,-1).join(', ')+' y '+a[a.length-1]; }
 // Arma la preparacion v2 como PARRAFO (tecnica + cantidades exactas calculadas por el
 // sistema), no como lista. Reusa _ceqG, _cescala, _cfmt y _aliBuscar. Devuelve {prep, avisos}.
+// Escala tambien el numero dentro del parentesis final (p.ej. "162 g (1 rebanada)" x6 -> "(6 rebanadas)").
+function _escalaParen(s, mult){
+  if (!s || mult===1) return s;
+  return String(s).replace(/\(([^)]*)\)/, function(m, inner){
+    var mm = inner.match(/^(\s*(?:\u2248|~)?\s*)([\d\u00bd\u00bc\u00be\u2153\u2154.]+)(\s*)(\S*)(.*)$/);
+    if (!mm) return m;
+    var v=_cval(mm[2]); if (v==null) return m;
+    var n=v*mult;
+    return "("+mm[1]+_cfmt(n)+mm[3]+(mm[3]?_cplural(mm[4],n):mm[4])+mm[5]+")";
+  });
+}
 function armarPrepV2(seleccion, eq, metodo){
   var ORD=["cereal","proteina","leguminosa","verdura","fruta","grasa","lacteo","azucar"];
   var frases=[], avisos=[], i, g, n, sel, al, cant, eqtxt;
@@ -507,7 +518,7 @@ function armarPrepV2(seleccion, eq, metodo){
     al=_aliBuscar(g, sel);
     if (g==="verdura"){ frases.push(((al&&al.a)||sel)+" al gusto"); continue; }
     if (!al){ frases.push(sel+" (verificar cantidad)"); avisos.push('"'+sel+'" no esta en la tabla'); continue; }
-    cant=_cescala(al.eq, n); if (cant==null) continue;
+    cant=_cescala(al.eq, n); if (cant==null) continue; cant=_escalaParen(cant, n);
     eqtxt = (/al gusto/i.test(cant)) ? "" : (" ("+_cfmt(n)+" eq)");
     frases.push(cant+" de "+al.a+eqtxt);
   }
