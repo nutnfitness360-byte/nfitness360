@@ -391,8 +391,9 @@ export default function NutriDashboard() {
               <div className="stat"><div className="stat-num">{citas.filter(c => c.estado !== 'cancelada').length}</div><div className="stat-lbl">Total citas</div></div>
             </div>
 
-            {/* Cumpleaños de pacientes (solo-nutrióloga) */}
-            {(cumpleHoy.length > 0 || cumpleProx.length > 0) && (
+            {/* Cumpleaños de pacientes (solo-nutrióloga). La tarjeta SIEMPRE se muestra;
+                si nadie cumple en la ventana, lo indica explícitamente. */}
+            {(
               <div className="card">
                 <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span aria-hidden>🎂</span> Cumpleaños</div>
                 {cumpleHoy.length > 0 && (
@@ -405,7 +406,7 @@ export default function NutriDashboard() {
                   </div>
                 )}
                 {cumpleHoy.length === 0 && (
-                  <div style={{ fontSize: 12.5, color: 'var(--stone)', marginBottom: cumpleProx.length > 0 ? 8 : 0 }}>Nadie cumple hoy 🎈</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--stone)', marginBottom: cumpleProx.length > 0 ? 8 : 0 }}>{cumpleProx.length > 0 ? 'Nadie cumple hoy 🎈' : 'Nadie cumple años en los próximos ' + VENTANA_CUMPLE + ' días 🎈'}</div>
                 )}
                 {cumpleProx.length > 0 && (
                   <>
