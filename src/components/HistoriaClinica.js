@@ -465,6 +465,7 @@ export default function HistoriaClinica({ initial, codigo, onSave, onBack, readO
   const [active, setActive] = useState("datos");
   const [status, setStatus] = useState("guardado");
   const [anaStatus, setAnaStatus] = useState("");
+  const [bioVerTodos, setBioVerTodos] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [exitModal, setExitModal] = useState(null); // { proceed } | null
   // Copia de referencia para detectar cambios sin guardar.
@@ -566,6 +567,24 @@ export default function HistoriaClinica({ initial, codigo, onSave, onBack, readO
     if (!e) return null;
     return <span title={e.t} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 20, fontSize: 12, fontWeight: 800, borderRadius: 6, background: e.bg, color: e.fg }}>{e.s}</span>;
   };
+
+  // ===== Resumen bioquímico (apartado 5) =====
+  // Por defecto se muestran SOLO los parámetros fuera de rango (alto/bajo), igual que el
+  // resumen del análisis de estudios. "Ver más" abre la tabla completa. Si NO hay nada
+  // clasificado (captura manual o datos viejos), se muestra todo para poder capturar.
+  // El toggle es un <span> clicable (no <button>) para que funcione también en la vista de
+  // solo lectura (el <fieldset disabled> deshabilitaría un <button>).
+  const _bioEstado = (f) => String((f && f.estado) || "").toLowerCase();
+  const _bioClasificados = ["alto", "bajo", "normal", "sin_rango"];
+  const bioFilasAll = (data.bioquimica.filas || []);
+  const bioHayClasif = bioFilasAll.some((f) => _bioClasificados.includes(_bioEstado(f)));
+  const bioEnRango = (f) => { const e = _bioEstado(f); return e === "normal" || e === "sin_rango"; };
+  const bioNFuera = bioFilasAll.filter((f) => _bioEstado(f) === "alto" || _bioEstado(f) === "bajo").length;
+  const bioNDentro = bioFilasAll.filter((f) => _bioEstado(f) === "normal").length;
+  const bioNLeidos = bioFilasAll.filter((f) => _bioClasificados.includes(_bioEstado(f))).length;
+  const bioNOcultas = bioFilasAll.filter(bioEnRango).length;
+  const bioResumen = bioHayClasif && !bioVerTodos;
+  const bioMostrarFila = (f) => bioVerTodos || !bioHayClasif || !bioEnRango(f);
 
   const subirAnalisis = async (file) => {
     if (!file) return;
@@ -1081,6 +1100,7 @@ export default function HistoriaClinica({ initial, codigo, onSave, onBack, readO
               <div style={styles.bioHeadCell}>Parámetro</div><div style={styles.bioHeadCell}>Resultado</div><div style={styles.bioHeadCell}>Referencia</div><div style={{ ...styles.bioHeadCell, padding: "8px 2px", textAlign: "center" }}>Edo.</div><div></div>
             </div>
             {data.bioquimica.filas.map((f, i) => (
+              bioMostrarFila(f) ? (
               <div key={i} style={styles.bioRow}>
                 <input style={styles.cellInput} value={f.parametro} placeholder="Parámetro"
                   onChange={(e) => setRow("bioquimica", "filas", i, "parametro", e.target.value)} />
@@ -1092,8 +1112,29 @@ export default function HistoriaClinica({ initial, codigo, onSave, onBack, readO
                 <button style={styles.rowDel} title="Quitar"
                   onClick={() => removeRow("bioquimica", "filas", i)}>×</button>
               </div>
+              ) : null
             ))}
+            {bioResumen && bioNFuera === 0 && (
+              <div style={{ padding: "12px", fontSize: 12.5, color: T.inkSoft, textAlign: "center" }}>
+                Todos los parámetros están dentro de rango. Usa “Ver más” para verlos.
+              </div>
+            )}
           </div>
+          {bioHayClasif && (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
+              <span style={{ fontSize: 12.5, color: T.inkSoft }}>
+                {bioNFuera > 0
+                  ? (bioNFuera + " fuera de rango · " + bioNDentro + " dentro de rango · " + bioNLeidos + " leídos")
+                  : ("Todos en rango · " + bioNLeidos + " leídos")}
+              </span>
+              {bioNOcultas > 0 && (
+                <span role="button" tabIndex={0} onClick={() => setBioVerTodos((v) => !v)}
+                  style={{ cursor: "pointer", fontSize: 12.5, fontWeight: 700, color: T.amber, userSelect: "none" }}>
+                  {bioVerTodos ? "Ver menos ▲" : ("Ver más (" + bioNOcultas + ") ▾")}
+                </span>
+              )}
+            </div>
+          )}
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
             <button style={styles.addBtn}
               onClick={() => addRow("bioquimica", "filas", { parametro: "", resultado: "", referencia: "" })}>
