@@ -481,19 +481,38 @@ function _aliBuscar(grupo, termino){
 }
 // Arma "Preparación y gramajes" desde la seleccion estructurada de la IA + los equivalentes
 // del tiempo (eq[]). Reusa _ceqG, _cescala y _CLBL ya existentes. Devuelve {prep, avisos}.
+// Helpers de presentacion v2: limpia numeros sueltos del metodo de la IA (red de
+// seguridad) y une una lista en espanol natural ("a, b y c").
+function _limpiarMetodo(m){
+  var s=(m||'').toString();
+  s=s.replace(/~?\d+(?:[.,]\d+)?\s*[\u00bd\u00bc\u00be\u2153\u2154]?\s*(?:g|gr|grs|gramos?|kg|ml|mls|l|lt|litros?|oz|cups?|tazas?|cdas?|cucharadas?|cditas?|cdtas?|cucharaditas?|scoops?|piezas?|pzas?|pza|rebanadas?|paquetes?|porciones?)\b/gi,' ');
+  s=s.replace(/\b\d+\s+(?=[a-z\u00f1\u00e1\u00e9\u00ed\u00f3\u00fa])/gi,' ');
+  s=s.replace(/[\u00bd\u00bc\u00be\u2153\u2154]/g,' ');
+  s=s.replace(/\s*\+\s*/g,' con ').replace(/\s{2,}/g,' ').replace(/\s+([,.;:])/g,'$1').replace(/,\s*,/g,',').trim();
+  return s;
+}
+function _unirY(a){ if(!a.length) return ''; if(a.length===1) return a[0]; return a.slice(0,-1).join(', ')+' y '+a[a.length-1]; }
+// Arma la preparacion v2 como PARRAFO (tecnica + cantidades exactas calculadas por el
+// sistema), no como lista. Reusa _ceqG, _cescala, _cfmt y _aliBuscar. Devuelve {prep, avisos}.
 function armarPrepV2(seleccion, eq, metodo){
   var ORD=["cereal","proteina","leguminosa","verdura","fruta","grasa","lacteo","azucar"];
-  var lineas=[], avisos=[], i, g, n, sel, al, cant;
+  var frases=[], avisos=[], i, g, n, sel, al, cant, eqtxt;
   for (i=0;i<ORD.length;i++){ g=ORD[i]; n=_ceqG(g,eq);
     if (n>0 && g!=="verdura" && !(seleccion && seleccion[g])) avisos.push("Falta cubrir el grupo "+(_CLBL[g]||g)+" ("+n+" eq)"); }
   for (i=0;i<ORD.length;i++){ g=ORD[i]; sel=seleccion && seleccion[g]; if(!sel) continue; n=_ceqG(g,eq);
     if (n<=0 && g!=="verdura") continue;
     al=_aliBuscar(g, sel);
-    if (!al){ lineas.push((_CLBL[g]||g)+': '+sel+' — (no esta en la tabla · verificar / Extra)'); avisos.push('"'+sel+'" no esta en la tabla'); continue; }
-    cant = (g==="verdura") ? "al gusto" : _cescala(al.eq, n);
-    lineas.push((_CLBL[g]||g)+': '+al.a+' — '+cant+(al.n?(' ('+al.n+')'):''));
+    if (g==="verdura"){ frases.push(((al&&al.a)||sel)+" al gusto"); continue; }
+    if (!al){ frases.push(sel+" (verificar cantidad)"); avisos.push('"'+sel+'" no esta en la tabla'); continue; }
+    cant=_cescala(al.eq, n); if (cant==null) continue;
+    eqtxt = (/al gusto/i.test(cant)) ? "" : (" ("+_cfmt(n)+" eq \u00d7 "+String(al.eq).trim()+")");
+    frases.push(cant+" de "+al.a+eqtxt);
   }
-  return { prep: lineas.join("\n") + (metodo?("\n\nPreparacion: "+metodo):""), avisos: avisos };
+  var tecnica=_limpiarMetodo(metodo||"");
+  var cl = frases.length ? ("Cantidades: "+_unirY(frases)+".") : "";
+  var p = tecnica ? (tecnica.replace(/[.\s]+$/,"")+". "+cl) : cl;
+  p = p.charAt(0).toUpperCase()+p.slice(1);
+  return { prep: p.trim(), avisos: avisos };
 }
 
 // Bandera del motor de menús v2 (OFF por defecto). Dos formas de prenderla:
