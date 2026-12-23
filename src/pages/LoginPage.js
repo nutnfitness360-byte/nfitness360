@@ -45,6 +45,24 @@ const traducir = (code) => MSG[code] || ('Ocurrió un error (' + code + ').');
 // está activada).
 const POSIBLE_SIN_CUENTA = ['auth/user-not-found', 'auth/invalid-credential', 'auth/invalid-login-credentials'];
 
+// CSS del layout "split" (dos mitades). Va en un <style> porque necesita media
+// query para apilarse en móvil (los estilos inline no soportan @media). Los colores
+// usan las variables de marca (--dark, --gold, --cream), así que CADA instancia
+// muestra el split con SUS propios colores, sin tocar nada aquí.
+const SPLIT_CSS = ''
+  + '.lg-wrap{display:flex;min-height:100vh;font-family:var(--font);}'
+  + '.lg-side{flex:0 0 50%;max-width:50%;background:linear-gradient(150deg,rgba(255,255,255,.05),rgba(0,0,0,.28)),var(--dark);color:var(--cream);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:56px 48px;position:relative;overflow:hidden;}'
+  + '.lg-glow{position:absolute;right:-120px;bottom:-120px;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,var(--gold),transparent 70%);opacity:.16;pointer-events:none;}'
+  + '.lg-brand{position:relative;z-index:1;max-width:420px;width:100%;}'
+  + '.lg-access{flex:0 0 50%;max-width:50%;background:var(--cream);display:flex;flex-direction:column;justify-content:center;align-items:center;padding:48px 40px;}'
+  + '.lg-steps{list-style:none;padding:0;margin:20px 0 0;display:inline-block;text-align:left;}'
+  + '@media(max-width:820px){'
+  + '.lg-wrap{flex-direction:column;}'
+  + '.lg-side{flex:none;max-width:none;width:100%;padding:36px 24px 26px;}'
+  + '.lg-access{flex:none;max-width:none;width:100%;padding:28px 22px 44px;}'
+  + '.lg-steps{display:none;}'
+  + '}';
+
 export default function LoginPage() {
   const [vista, setVista] = useState('inicio');     // inicio | acceso | email | crear | denegado
   const { logo } = useBranding();
@@ -113,10 +131,10 @@ export default function LoginPage() {
   const soloGoogle = Array.isArray(metodos) && metodos.indexOf('google.com') >= 0 && metodos.indexOf('password') < 0;
 
   // ---- Crear o restablecer contraseña por correo ----
-  // Resuelve dos casos que hoy dejan atorado al paciente: (1) creó su cuenta con
-  // Google y NO tiene contraseña; (2) olvidó su contraseña. En ambos, este correo
-  // le permite fijar una contraseña y entrar con correo. Funciona aun con la
-  // protección de enumeración activada (no revela si el correo existe).
+  // Como Firebase (con la proteccion de enumeracion activada) NO revela si el correo
+  // ya tiene cuenta, cubrimos AMBOS casos: se manda el correo por si la cuenta existe,
+  // y SIEMPRE se ofrece crear la cuenta aqui mismo (contrasena en pantalla) por si es
+  // primera vez. Asi nadie se queda esperando un correo que quiza nunca se envio.
   const recuperarContrasena = async () => {
     const e = email.trim().toLowerCase();
     if (!e || e.indexOf('@') < 0) { setError('Escribe tu correo arriba y vuelve a tocar “Crear o restablecer contraseña”.'); return; }
@@ -128,11 +146,6 @@ export default function LoginPage() {
       if (err.code === 'auth/too-many-requests') { setError('Demasiados intentos. Espera un momento e inténtalo de nuevo.'); setLoading(false); return; }
       // Cualquier otro error (incluido un correo sin cuenta): seguimos y ofrecemos crear igual.
     }
-    // Firebase, con la protección de enumeración ACTIVADA, NO revela si el correo ya tiene
-    // cuenta (sendPasswordResetEmail no lanza "user-not-found"). Por eso cubrimos AMBOS casos:
-    // se manda el correo por si la cuenta existe, y SIEMPRE se ofrece crear la cuenta aquí
-    // mismo (contraseña en pantalla) por si es primera vez. Así nadie se queda esperando un
-    // correo que quizá nunca se envió.
     setOfrecerCrear(true);
     setResetMsg('Si ya tienes una cuenta, te enviamos un correo a ' + e + ' para restablecer tu contraseña (revisa tu bandeja y la carpeta de spam). ¿Es tu primera vez? Crea tu contraseña aquí mismo con “Crear cuenta con este correo”.');
     setLoading(false);
@@ -217,17 +230,30 @@ export default function LoginPage() {
 
   // ===================== ESTILOS =====================
   const S = {
-    wrap: { background: 'var(--dark)', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem', fontFamily: 'var(--font)' },
-    box: { width: '100%', maxWidth: 380, textAlign: 'center' },
-    logo: { height: 46, width: 'auto', objectFit: 'contain', marginBottom: 18 },
-    hola: { fontSize: 14, color: 'var(--cream)', marginBottom: 22, opacity: 0.85 },
-    cards: { display: 'flex', gap: 12 },
-    card: { flex: 1, background: 'rgba(255,255,255,0.04)', border: '1px solid #4A423B', borderRadius: 14, padding: '22px 12px', cursor: 'pointer', color: '#fff' },
-    cardTitle: { fontSize: 13.5, fontWeight: 700, marginTop: 10 },
-    cardDesc: { fontSize: 10.5, color: '#B7ABA2', marginTop: 4, lineHeight: 1.4 },
-    panel: { background: '#fff', borderRadius: 16, padding: '22px 20px', textAlign: 'left' },
-    h3: { fontSize: 16, fontWeight: 700, color: 'var(--dark)', margin: '0 0 4px' },
-    p: { fontSize: 11.5, color: 'var(--stone)', margin: '0 0 16px', lineHeight: 1.5 },
+    // marca (lado izquierdo)
+    lLogoWrap: { marginBottom: 16 },
+    lHead: { color: 'var(--cream)', fontSize: 26, fontWeight: 800, lineHeight: 1.2, margin: 0 },
+    lLema: { color: 'var(--cream)', fontSize: 32, fontWeight: 400, lineHeight: 1.22, margin: '2px 0 0', fontFamily: lemaFamily },
+    lSub: { color: 'rgba(244,241,234,0.80)', fontSize: 13.5, lineHeight: 1.55, margin: '12px auto 0', maxWidth: 340 },
+    step: { display: 'flex', gap: 13, alignItems: 'flex-start', marginBottom: 15, fontSize: 14, color: 'rgba(244,241,234,0.9)' },
+    num: { minWidth: 26, height: 26, borderRadius: '50%', background: 'var(--gold)', color: '#241403', fontSize: 13, fontWeight: 800, lineHeight: '26px', textAlign: 'center', flexShrink: 0 },
+    // acceso (lado derecho)
+    aCenter: { width: '100%', maxWidth: 400, margin: '0 auto', textAlign: 'center' },
+    aForm: { width: '100%', maxWidth: 360, margin: '0 auto', textAlign: 'left' },
+    rLbl: { color: 'var(--stone)', fontSize: 11, fontWeight: 700, letterSpacing: '0.6px', marginBottom: 14, textTransform: 'uppercase' },
+    h3: { fontSize: 20, fontWeight: 800, color: 'var(--dark)', margin: '0 0 4px' },
+    p: { fontSize: 12.5, color: 'var(--stone)', margin: '0 0 18px', lineHeight: 1.5 },
+    // tarjetas de acceso (sobre fondo claro)
+    cardPat: { position: 'relative', background: 'var(--card, #fff)', border: '1.5px solid var(--gold)', borderRadius: 16, padding: '18px 16px', marginBottom: 14, cursor: 'pointer', textAlign: 'left' },
+    cardNut: { position: 'relative', background: 'var(--card, #fff)', border: '1px solid var(--border)', borderRadius: 16, padding: '18px 16px', cursor: 'pointer', textAlign: 'left' },
+    badge: { position: 'absolute', top: -9, left: 18, background: 'var(--gold)', color: '#241403', fontSize: 8, fontWeight: 800, letterSpacing: '0.5px', padding: '3px 10px', borderRadius: 8 },
+    cardRow: { display: 'flex', alignItems: 'center', gap: 14 },
+    ico: { width: 44, height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: 'rgba(30,58,95,0.06)' },
+    icoGold: { background: 'rgba(224,145,63,0.14)' },
+    cTitle: { fontSize: 15.5, fontWeight: 800, color: 'var(--dark)' },
+    cDesc: { fontSize: 12, color: 'var(--stone)', marginTop: 2 },
+    chev: { marginLeft: 'auto', flexShrink: 0 },
+    // formularios
     btn: { width: '100%', boxSizing: 'border-box', borderRadius: 10, padding: 12, fontSize: 13, fontWeight: 600, fontFamily: 'var(--font)', cursor: 'pointer', border: 'none' },
     btnGoogle: { background: '#fff', border: '1px solid var(--border)', color: 'var(--dark)', marginBottom: 9 },
     btnDark: { background: 'var(--dark)', color: '#fff' },
@@ -239,43 +265,28 @@ export default function LoginPage() {
     ok: { background: '#E9F1ED', color: '#3E6B5B', fontSize: 11.5, padding: '9px 11px', borderRadius: 8, marginBottom: 12, lineHeight: 1.45 },
     linkBtn: { background: 'none', border: 'none', color: 'var(--gold)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '10px 0 2px', fontFamily: 'var(--font)', width: '100%', textAlign: 'center' },
     googleHint: { fontSize: 11, color: 'var(--stone)', lineHeight: 1.45, marginTop: 6, textAlign: 'center' },
-    aviso: { background: 'var(--aviso-bg, rgba(205,167,136,0.14))', border: '1px solid var(--gold)', color: 'var(--dark)', fontSize: 11.5, padding: '10px 12px', borderRadius: 9, marginBottom: 14, lineHeight: 1.5 },
+    aviso: { background: 'var(--aviso-bg, rgba(205,167,136,0.14))', border: '1px solid var(--gold)', color: 'var(--dark)', fontSize: 11.5, padding: '10px 12px', borderRadius: 9, marginBottom: 14, lineHeight: 1.5, textAlign: 'left' },
     avisoT: { fontWeight: 700, display: 'block', marginBottom: 3 },
     orLbl: { fontSize: 10, color: 'var(--stone)', textAlign: 'center', margin: '12px 0 9px', letterSpacing: '0.4px' },
     hintMini: { fontSize: 10.5, color: 'var(--stone)', lineHeight: 1.45, marginTop: 8, textAlign: 'center' },
-    back: { background: 'none', border: 'none', color: 'var(--stone)', fontSize: 12, fontWeight: 600, cursor: 'pointer', padding: 0, marginBottom: 14, fontFamily: 'var(--font)' },
-    ico: { fontSize: 16, verticalAlign: '-3px', marginRight: 7 },
-    // --- Pantalla de inicio (info + recuadros) ---
-    landingBox: { width: '100%', maxWidth: 760 },
-    grid2: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(258px, 1fr))', gap: 30, alignItems: 'center' },
-    lLogo: { height: 42, width: 'auto', objectFit: 'contain', marginBottom: 16 },
-    lHead: { color: 'var(--cream)', fontSize: 23, fontWeight: 700, lineHeight: 1.2, textAlign: 'left' },
-    lLema: { color: 'var(--cream)', fontSize: 30, fontWeight: 400, lineHeight: 1.22, textAlign: 'left', margin: '2px 0 0', fontFamily: lemaFamily },
-    lSub: { color: '#B7ABA2', fontSize: 12.5, lineHeight: 1.55, margin: '12px 0 20px', textAlign: 'left', maxWidth: 300 },
-    lStepsLbl: { color: 'var(--nav-accent)', fontSize: 9, fontWeight: 700, letterSpacing: '1.2px', marginBottom: 13, textAlign: 'left' },
-    lStep: { display: 'flex', gap: 11, alignItems: 'flex-start', marginBottom: 13, textAlign: 'left' },
-    lStepN: { minWidth: 22, height: 22, borderRadius: '50%', background: 'var(--gold)', color: 'var(--on-accent)', fontSize: 11, fontWeight: 700, lineHeight: '22px', textAlign: 'center' },
-    lStepT: { color: 'var(--cream)', fontSize: 12.5, lineHeight: 1.4, paddingTop: 1 },
-    rLbl: { color: '#8a7f76', fontSize: 10, fontWeight: 600, letterSpacing: '0.6px', marginBottom: 12, textTransform: 'uppercase', textAlign: 'left' },
-    cardPat: { background: 'var(--card-hi, rgba(205,167,136,0.10))', border: '1.5px solid var(--gold)', borderRadius: 16, padding: '18px 16px', position: 'relative', marginBottom: 14, cursor: 'pointer' },
-    cardNut: { background: 'rgba(255,255,255,0.03)', border: '1px solid #3a352f', borderRadius: 16, padding: '18px 16px', cursor: 'pointer' },
-    badge: { position: 'absolute', top: -9, left: 18, background: 'var(--gold)', color: 'var(--on-accent)', fontSize: 8, fontWeight: 700, letterSpacing: '0.5px', padding: '2px 9px', borderRadius: 8 },
-    cardRow: { display: 'flex', alignItems: 'center', gap: 13 },
-    cTitle: { fontSize: 15, fontWeight: 700 },
-    cDesc: { fontSize: 11, marginTop: 2 },
+    back: { background: 'none', border: 'none', color: 'var(--stone)', fontSize: 12, fontWeight: 600, cursor: 'pointer', padding: 0, marginBottom: 16, fontFamily: 'var(--font)' },
+    ico2: { fontSize: 16, verticalAlign: '-3px', marginRight: 7 },
   };
 
-  // ===================== PANTALLA 1: info + dos recuadros =====================
+  const GoogleIcon = () => (
+    <svg style={S.ico2} width="16" height="16" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84Z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84C6.71 7.3 9.14 5.38 12 5.38Z"/></svg>
+  );
   const IconoPaciente = ({ color }) => (
-    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.25a7.5 7.5 0 0 1 15 0" /></svg>
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.6"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.25a7.5 7.5 0 0 1 15 0" /></svg>
   );
   const IconoNutri = ({ color }) => (
-    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.249-8.25-3.285Z" /></svg>
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.6"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.249-8.25-3.285Z" /></svg>
   );
   const Chevron = ({ color }) => (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" style={{ marginLeft: 'auto', flexShrink: 0 }}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+    <svg style={S.chev} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
   );
 
+  // ----- Pantalla de instancia bloqueada (Fitmeal): se queda igual, a pantalla completa -----
   if (bloqueado) {
     return (
       <div style={{ position: 'fixed', inset: 0, background: '#262a2e', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 18, fontFamily: 'Montserrat, Arial, sans-serif', zIndex: 9999 }}>
@@ -301,86 +312,19 @@ export default function LoginPage() {
     );
   }
 
-  if (vista === 'inicio') {
-    return (
-      <div style={{ ...S.wrap, alignItems: 'flex-start', paddingTop: 'calc(env(safe-area-inset-top, 0px) + clamp(1.5rem, 5vh, 3.5rem))', paddingBottom: '2.5rem' }}>
-        <div style={S.landingBox}>
-          {lema && lemaFontName && (
-            <style>{"@font-face{font-family:'" + lemaFontName + "';src:url('/" + lemaFontName + ".ttf') format('truetype');font-display:swap;}"}</style>
-          )}
-          <div style={S.grid2}>
-
-            {/* Columna izquierda: mensaje + pasos */}
-            <div>
-              {/* Logo de portada: limitado por ALTO y ANCHO (sin deformar) venga de env o de config/branding.
-                  Natalia/Aretia usan su alto de siempre (maxHeight) y su logo compacto no llega al tope de ancho;
-                  un logo ANCHO (p. ej. Fitmeal) se topa en maxWidth y ya no se encima con la columna derecha. */}
-              {LOGO_CLARO
-                ? <img src={LOGO_CLARO} alt="" style={{ display: 'block', marginBottom: 16, height: 'auto', width: 'auto', maxHeight: 104, maxWidth: 300 }} />
-                : esNutriAleGo
-                ? <img src={LOGO_NUTRIALEGO_BLANCO} alt="Nutri Ale Go" style={{ display: 'block', marginBottom: 16, height: 'auto', width: 'auto', maxHeight: 104, maxWidth: 300 }} />
-                : esAretia
-                ? (
-                  <svg width="72" height="72" viewBox="0 0 100 100" style={{ display: 'block', marginBottom: 16 }}>
-                    <path d="M29 74 L50 30 L71 74" fill="none" stroke="#F4F1EA" strokeWidth="9" strokeLinejoin="miter" />
-                    <path d="M40.5 50 L50 30 L59.5 50" fill="none" stroke="#E0913F" strokeWidth="9" strokeLinejoin="miter" />
-                  </svg>
-                )
-                : (logoSrc ? <img src={logoSrc} alt="" style={{ ...S.lLogo, height: 'auto', width: 'auto', maxHeight: esSistemaNutricio ? 88 : S.lLogo.height, maxWidth: 260 }} /> : null)}
-              {lema
-                ? <div style={S.lLema}>{lema}</div>
-                : <div style={S.lHead}>{portadaTitulo}</div>}
-              <div style={S.lSub}>{portadaSubtitulo}</div>
-              <div style={S.lStepsLbl}>CÓMO AGENDAR</div>
-              <div style={S.lStep}>
-                <div style={S.lStepN}>1</div>
-                <div style={S.lStepT}>Entra al recuadro <b>Paciente</b> y crea tu cuenta o inicia sesión</div>
-              </div>
-              <div style={S.lStep}>
-                <div style={S.lStepN}>2</div>
-                <div style={S.lStepT}>Elige el día y la hora que prefieras en el calendario</div>
-              </div>
-              <div style={{ ...S.lStep, marginBottom: 0 }}>
-                <div style={S.lStepN}>3</div>
-                <div style={S.lStepT}>Recibe la confirmación de tu cita</div>
-              </div>
-            </div>
-
-            {/* Columna derecha: los dos recuadros */}
-            <div>
-              <div style={S.rLbl}>¿Cómo deseas ingresar?</div>
-
-              <div style={S.cardPat} onClick={() => abrir('paciente')}>
-                <div style={S.badge}>EMPIEZA AQUÍ</div>
-                <div style={S.cardRow}>
-                  <IconoPaciente color="var(--gold)" />
-                  <div>
-                    <div style={{ ...S.cTitle, color: '#fff' }}>Paciente</div>
-                    <div style={{ ...S.cDesc, color: '#B7ABA2' }}>Agenda y sigue tus consultas</div>
-                  </div>
-                  <Chevron color="var(--gold)" />
-                </div>
-              </div>
-
-              <div style={S.cardNut} onClick={() => abrir('nutri')}>
-                <div style={S.cardRow}>
-                  <IconoNutri color="#7d7368" />
-                  <div>
-                    <div style={{ ...S.cTitle, color: '#C9BEB4' }}>Panel de nutrición</div>
-                    <div style={{ ...S.cDesc, color: '#8a7f76' }}>Acceso profesional</div>
-                  </div>
-                  <Chevron color="#5f574f" />
-                </div>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      </div>
+  // ----- Logo de marca (lado izquierdo). Misma lógica por instancia de siempre. -----
+  const LogoMarca = () => {
+    if (LOGO_CLARO) return <img src={LOGO_CLARO} alt="" style={{ display: 'block', margin: '0 auto 16px', height: 'auto', width: 'auto', maxHeight: 108, maxWidth: 300 }} />;
+    if (esNutriAleGo) return <img src={LOGO_NUTRIALEGO_BLANCO} alt="Nutri Ale Go" style={{ display: 'block', margin: '0 auto 16px', height: 'auto', width: 'auto', maxHeight: 108, maxWidth: 300 }} />;
+    if (esAretia) return (
+      <svg width="78" height="78" viewBox="0 0 100 100" style={{ display: 'block', margin: '0 auto 16px' }}>
+        <path d="M29 74 L50 30 L71 74" fill="none" stroke="#F4F1EA" strokeWidth="9" strokeLinejoin="miter" />
+        <path d="M40.5 50 L50 30 L59.5 50" fill="none" stroke="#E0913F" strokeWidth="9" strokeLinejoin="miter" />
+      </svg>
     );
-  }
+    return logoSrc ? <img src={logoSrc} alt="" style={{ display: 'block', margin: '0 auto 16px', height: 'auto', width: 'auto', maxHeight: esSistemaNutricio ? 90 : 64, maxWidth: 260 }} /> : null;
+  };
 
-  // ===================== VENTANILLA =====================
   const backHandler = () => {
     setError(''); setOfrecerCrear(false);
     if (vista === 'acceso') volverInicio();
@@ -389,113 +333,158 @@ export default function LoginPage() {
   };
 
   return (
-    <div style={S.wrap}>
-      <div style={{ ...S.box, maxWidth: 340 }}>
-        <div style={S.panel}>
-          <button style={S.back} onClick={backHandler}>← Atrás</button>
+    <div className="lg-wrap">
+      <style>{SPLIT_CSS + (lema && lemaFontName ? ("@font-face{font-family:'" + lemaFontName + "';src:url('/" + lemaFontName + ".ttf') format('truetype');font-display:swap;}") : "")}</style>
 
-          {vista === 'denegado' ? (
-            <>
-              <div style={S.h3}>Acceso no autorizado</div>
-              <div style={S.err}>Este correo no está autorizado para el panel de nutrición.</div>
-              <p style={S.p}>Si crees que es un error, contacta al administrador. Si eres paciente, regresa y entra por "Paciente".</p>
-              <button style={{ ...S.btn, ...S.btnGhost }} onClick={volverInicio}>Volver al inicio</button>
-            </>
-          ) : (
-            <>
-              <div style={S.h3}>{tituloPuerta}</div>
-
-              {vista === 'acceso' && (
-                <>
-                  <p style={S.p}>Elige cómo ingresar. Validaremos que tu correo tenga acceso.</p>
-                  {INCRUSTADO && (
-                    <div style={S.aviso}>
-                      <span style={S.avisoT}>Abriste esta página dentro de una app (como WhatsApp).</span>
-                      Entra con <b>“Continuar con correo”</b>, que funciona aquí sin problema. El acceso con Google no funciona dentro de estas apps; si lo prefieres, abre esta página en tu navegador (Chrome o Safari).
-                    </div>
-                  )}
-                  {error && <div style={S.err}>{error}</div>}
-                  <button style={{ ...S.btn, ...S.btnDark }} onClick={() => { setError(''); setVista('email'); }} disabled={loading}>
-                    Continuar con correo
-                  </button>
-                  <div style={S.orLbl}>o</div>
-                  <button style={{ ...S.btn, ...S.btnGoogle }} onClick={conGoogle} disabled={loading}>
-                    <svg style={S.ico} width="16" height="16" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84Z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84C6.71 7.3 9.14 5.38 12 5.38Z"/></svg>
-                    Continuar con Google
-                  </button>
-                  {INCRUSTADO && <div style={S.hintMini}>Si el botón de Google marca “Something went wrong”, abre esta página en tu navegador.</div>}
-                  {!esNutriPuerta && (
-                    <>
-                      <div style={S.orLbl}>¿primera vez?</div>
-                      <button style={{ ...S.btn, ...S.btnGold }} onClick={irACrear} disabled={loading}>
-                        Crea tu cuenta
-                      </button>
-                    </>
-                  )}
-                </>
-              )}
-
-              {vista === 'email' && (
-                <>
-                  <p style={S.p}>Ingresa tu correo y contraseña.</p>
-                  {error && <div style={S.err}>{error}</div>}
-                  {resetMsg && <div style={S.ok}>{resetMsg}</div>}
-                  {soloGoogle && !resetMsg && (
-                    <div style={S.aviso}>
-                      <span style={S.avisoT}>Esta cuenta se creó con Google.</span>
-                      Entra con <b>“Continuar con Google”</b> (ábrela en Chrome o Safari si estás dentro de WhatsApp). Si prefieres una contraseña para entrar aquí mismo, toca <b>“Crear o restablecer contraseña”</b> abajo.
-                      <button style={{ ...S.btn, ...S.btnGoogle, marginTop: 10, marginBottom: 0 }} onClick={conGoogle} disabled={loading}>
-                        <svg style={S.ico} width="16" height="16" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84Z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84C6.71 7.3 9.14 5.38 12 5.38Z"/></svg>
-                        Continuar con Google
-                      </button>
-                    </div>
-                  )}
-                  <label style={S.lbl}>Correo electrónico</label>
-                  <input style={S.inp} type="email" value={email} onChange={e => { setEmail(e.target.value); setOfrecerCrear(false); setResetMsg(''); setMetodos(null); }} onBlur={revisarMetodos} placeholder="correo@ejemplo.com" />
-                  <label style={S.lbl}>Contraseña</label>
-                  <input style={S.inp} type="password" value={pass} onChange={e => setPass(e.target.value)} placeholder="••••••••"
-                    onKeyDown={e => { if (e.key === 'Enter') entrarConCorreo(); }} />
-                  <button style={{ ...S.btn, ...S.btnDark }} onClick={entrarConCorreo} disabled={loading}>
-                    {loading ? 'Entrando…' : 'Entrar'}
-                  </button>
-                  {ofrecerCrear && (
-                    <button style={{ ...S.btn, ...S.btnGold }} onClick={irACrear} disabled={loading}>
-                      Crear cuenta con este correo
-                    </button>
-                  )}
-                  <button style={S.linkBtn} onClick={recuperarContrasena} disabled={loading}>
-                    ¿Olvidaste tu contraseña? Crear o restablecer contraseña
-                  </button>
-                  <div style={S.googleHint}>¿Creaste tu cuenta con Google? Regresa y entra con <b>“Continuar con Google”</b>.</div>
-                </>
-              )}
-
-              {vista === 'crear' && (
-                <>
-                  <p style={S.p}>Crea tu cuenta para reservar y dar seguimiento a tus consultas.</p>
-                  {error && <div style={S.err}>{error}</div>}
-                  <label style={S.lbl}>Correo electrónico</label>
-                  <input style={S.inp} type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="correo@ejemplo.com" />
-                  <label style={S.lbl}>Tu nombre</label>
-                  <input style={S.inp} value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Nombre y apellido" />
-                  <label style={S.lbl}>Teléfono de contacto (WhatsApp)</label>
-                  <input style={S.inp} value={telefono} inputMode="tel" autoComplete="tel"
-                    onChange={e => setTelefono(e.target.value)} placeholder="10 dígitos" />
-                  <label style={S.lbl}>Contraseña</label>
-                  <input style={S.inp} type="password" value={pass} onChange={e => setPass(e.target.value)} placeholder="Mínimo 6 caracteres" />
-                  <label style={S.lbl}>Confirmar contraseña</label>
-                  <input style={S.inp} type="password" value={pass2} onChange={e => setPass2(e.target.value)} placeholder="Repite la contraseña"
-                    onKeyDown={e => { if (e.key === 'Enter') crearCuenta(); }} />
-                  <button style={{ ...S.btn, ...S.btnDark }} onClick={crearCuenta} disabled={loading}>
-                    {loading ? 'Creando…' : 'Crear y entrar'}
-                  </button>
-                  <button style={S.linkBtn} onClick={() => { setError(''); setVista('acceso'); }} disabled={loading}>← Volver</button>
-                </>
-              )}
-            </>
-          )}
+      {/* ===== IZQUIERDA: marca (fija en todo el flujo) ===== */}
+      <div className="lg-side">
+        <div className="lg-glow" />
+        <div className="lg-brand">
+          <LogoMarca />
+          {lema ? <div style={S.lLema}>{lema}</div> : <h1 style={S.lHead}>{portadaTitulo}</h1>}
+          <p style={S.lSub}>{portadaSubtitulo}</p>
+          <ol className="lg-steps">
+            <li style={S.step}><span style={S.num}>1</span><span>Entra al panel de <b>Paciente</b> y crea tu cuenta o inicia sesión</span></li>
+            <li style={S.step}><span style={S.num}>2</span><span>Elige el día y la hora que prefieras en el calendario</span></li>
+            <li style={{ ...S.step, marginBottom: 0 }}><span style={S.num}>3</span><span>Recibe la confirmación de tu cita</span></li>
+          </ol>
         </div>
       </div>
+
+      {/* ===== DERECHA: acceso (cambia según la vista) ===== */}
+      <div className="lg-access">
+
+        {vista === 'inicio' && (
+          <div style={S.aCenter}>
+            <div style={S.rLbl}>¿Cómo deseas ingresar?</div>
+            <div style={S.cardPat} onClick={() => abrir('paciente')}>
+              <div style={S.badge}>EMPIEZA AQUÍ</div>
+              <div style={S.cardRow}>
+                <span style={{ ...S.ico, ...S.icoGold }}><IconoPaciente color="var(--gold)" /></span>
+                <div>
+                  <div style={S.cTitle}>Paciente</div>
+                  <div style={S.cDesc}>Agenda y sigue tus consultas</div>
+                </div>
+                <Chevron color="var(--gold)" />
+              </div>
+            </div>
+            <div style={S.cardNut} onClick={() => abrir('nutri')}>
+              <div style={S.cardRow}>
+                <span style={S.ico}><IconoNutri color="var(--dark)" /></span>
+                <div>
+                  <div style={S.cTitle}>Panel de nutrición</div>
+                  <div style={S.cDesc}>Acceso profesional</div>
+                </div>
+                <Chevron color="#9aa6b2" />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {vista === 'denegado' && (
+          <div style={S.aForm}>
+            <button style={S.back} onClick={backHandler}>← Atrás</button>
+            <div style={S.h3}>Acceso no autorizado</div>
+            <div style={S.err}>Este correo no está autorizado para el panel de nutrición.</div>
+            <p style={S.p}>Si crees que es un error, contacta al administrador. Si eres paciente, regresa y entra por "Paciente".</p>
+            <button style={{ ...S.btn, ...S.btnGhost }} onClick={volverInicio}>Volver al inicio</button>
+          </div>
+        )}
+
+        {vista === 'acceso' && (
+          <div style={S.aForm}>
+            <button style={S.back} onClick={backHandler}>← Atrás</button>
+            <div style={S.h3}>{tituloPuerta}</div>
+            <p style={S.p}>Elige cómo ingresar. Validaremos que tu correo tenga acceso.</p>
+            {INCRUSTADO && (
+              <div style={S.aviso}>
+                <span style={S.avisoT}>Abriste esta página dentro de una app (como WhatsApp).</span>
+                Entra con <b>“Continuar con correo”</b>, que funciona aquí sin problema. El acceso con Google no funciona dentro de estas apps; si lo prefieres, abre esta página en tu navegador (Chrome o Safari).
+              </div>
+            )}
+            {error && <div style={S.err}>{error}</div>}
+            <button style={{ ...S.btn, ...S.btnDark }} onClick={() => { setError(''); setVista('email'); }} disabled={loading}>
+              Continuar con correo
+            </button>
+            <div style={S.orLbl}>o</div>
+            <button style={{ ...S.btn, ...S.btnGoogle }} onClick={conGoogle} disabled={loading}>
+              <GoogleIcon />Continuar con Google
+            </button>
+            {INCRUSTADO && <div style={S.hintMini}>Si el botón de Google marca “Something went wrong”, abre esta página en tu navegador.</div>}
+            {!esNutriPuerta && (
+              <>
+                <div style={S.orLbl}>¿primera vez?</div>
+                <button style={{ ...S.btn, ...S.btnGold }} onClick={irACrear} disabled={loading}>
+                  Crea tu cuenta
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
+        {vista === 'email' && (
+          <div style={S.aForm}>
+            <button style={S.back} onClick={backHandler}>← Atrás</button>
+            <div style={S.h3}>{tituloPuerta}</div>
+            <p style={S.p}>Ingresa tu correo y contraseña.</p>
+            {error && <div style={S.err}>{error}</div>}
+            {resetMsg && <div style={S.ok}>{resetMsg}</div>}
+            {soloGoogle && !resetMsg && (
+              <div style={S.aviso}>
+                <span style={S.avisoT}>Esta cuenta se creó con Google.</span>
+                Entra con <b>“Continuar con Google”</b> (ábrela en Chrome o Safari si estás dentro de WhatsApp). Si prefieres una contraseña para entrar aquí mismo, toca <b>“Crear o restablecer contraseña”</b> abajo.
+                <button style={{ ...S.btn, ...S.btnGoogle, marginTop: 10, marginBottom: 0 }} onClick={conGoogle} disabled={loading}>
+                  <GoogleIcon />Continuar con Google
+                </button>
+              </div>
+            )}
+            <label style={S.lbl}>Correo electrónico</label>
+            <input style={S.inp} type="email" value={email} onChange={e => { setEmail(e.target.value); setOfrecerCrear(false); setResetMsg(''); setMetodos(null); }} onBlur={revisarMetodos} placeholder="correo@ejemplo.com" />
+            <label style={S.lbl}>Contraseña</label>
+            <input style={S.inp} type="password" value={pass} onChange={e => setPass(e.target.value)} placeholder="••••••••"
+              onKeyDown={e => { if (e.key === 'Enter') entrarConCorreo(); }} />
+            <button style={{ ...S.btn, ...S.btnDark }} onClick={entrarConCorreo} disabled={loading}>
+              {loading ? 'Entrando…' : 'Entrar'}
+            </button>
+            {ofrecerCrear && (
+              <button style={{ ...S.btn, ...S.btnGold }} onClick={irACrear} disabled={loading}>
+                Crear cuenta con este correo
+              </button>
+            )}
+            <button style={S.linkBtn} onClick={recuperarContrasena} disabled={loading}>
+              ¿Olvidaste tu contraseña? Crear o restablecer contraseña
+            </button>
+            <div style={S.googleHint}>¿Creaste tu cuenta con Google? Regresa y entra con <b>“Continuar con Google”</b>.</div>
+          </div>
+        )}
+
+        {vista === 'crear' && (
+          <div style={S.aForm}>
+            <button style={S.back} onClick={backHandler}>← Atrás</button>
+            <div style={S.h3}>Crea tu cuenta</div>
+            <p style={S.p}>Crea tu cuenta para reservar y dar seguimiento a tus consultas.</p>
+            {error && <div style={S.err}>{error}</div>}
+            <label style={S.lbl}>Correo electrónico</label>
+            <input style={S.inp} type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="correo@ejemplo.com" />
+            <label style={S.lbl}>Tu nombre</label>
+            <input style={S.inp} value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Nombre y apellido" />
+            <label style={S.lbl}>Teléfono de contacto (WhatsApp)</label>
+            <input style={S.inp} value={telefono} inputMode="tel" autoComplete="tel"
+              onChange={e => setTelefono(e.target.value)} placeholder="10 dígitos" />
+            <label style={S.lbl}>Contraseña</label>
+            <input style={S.inp} type="password" value={pass} onChange={e => setPass(e.target.value)} placeholder="Mínimo 6 caracteres" />
+            <label style={S.lbl}>Confirmar contraseña</label>
+            <input style={S.inp} type="password" value={pass2} onChange={e => setPass2(e.target.value)} placeholder="Repite la contraseña"
+              onKeyDown={e => { if (e.key === 'Enter') crearCuenta(); }} />
+            <button style={{ ...S.btn, ...S.btnDark }} onClick={crearCuenta} disabled={loading}>
+              {loading ? 'Creando…' : 'Crear y entrar'}
+            </button>
+            <button style={S.linkBtn} onClick={() => { setError(''); setVista('acceso'); }} disabled={loading}>← Volver</button>
+          </div>
+        )}
+
+      </div>
+
       {creditoAretia() && (
         <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, textAlign: 'center', fontSize: 11, color: 'rgba(255,255,255,0.72)', padding: '9px 0 12px', pointerEvents: 'none', zIndex: 5 }}>con tecnología de <b>Aretia</b></div>
       )}
