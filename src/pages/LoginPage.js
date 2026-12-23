@@ -126,20 +126,15 @@ export default function LoginPage() {
     } catch (err) {
       if (err.code === 'auth/invalid-email') { setError('El correo no es válido.'); setLoading(false); return; }
       if (err.code === 'auth/too-many-requests') { setError('Demasiados intentos. Espera un momento e inténtalo de nuevo.'); setLoading(false); return; }
-      if (POSIBLE_SIN_CUENTA.includes(err.code)) {
-        // La cuenta NO existe (Firebase lo confirma con user-not-found cuando la protección
-        // de enumeración está DESACTIVADA): no hay contraseña que restablecer y no se envió
-        // ningún correo. En vez del mensaje de "te enviamos un correo", guiamos a CREAR la
-        // cuenta aquí mismo, con la contraseña en pantalla y sin depender de ningún correo.
-        setResetMsg('Este correo aún no tiene una cuenta. Crea tu contraseña aquí mismo con “Crear cuenta con este correo”.');
-        setOfrecerCrear(true);
-        setLoading(false);
-        return;
-      }
-      // Otros errores (p. ej. con enumeración activada Firebase no revela si el correo existe):
-      // se cae al mensaje genérico de éxito de abajo (comportamiento de siempre).
+      // Cualquier otro error (incluido un correo sin cuenta): seguimos y ofrecemos crear igual.
     }
-    setResetMsg('Te enviamos un correo a ' + e + ' para crear o restablecer tu contraseña. Revisa tu bandeja (y la carpeta de spam), crea tu contraseña y regresa aquí a iniciar sesión.');
+    // Firebase, con la protección de enumeración ACTIVADA, NO revela si el correo ya tiene
+    // cuenta (sendPasswordResetEmail no lanza "user-not-found"). Por eso cubrimos AMBOS casos:
+    // se manda el correo por si la cuenta existe, y SIEMPRE se ofrece crear la cuenta aquí
+    // mismo (contraseña en pantalla) por si es primera vez. Así nadie se queda esperando un
+    // correo que quizá nunca se envió.
+    setOfrecerCrear(true);
+    setResetMsg('Si ya tienes una cuenta, te enviamos un correo a ' + e + ' para restablecer tu contraseña (revisa tu bandeja y la carpeta de spam). ¿Es tu primera vez? Crea tu contraseña aquí mismo con “Crear cuenta con este correo”.');
     setLoading(false);
   };
 
