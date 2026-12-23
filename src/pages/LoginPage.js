@@ -120,13 +120,24 @@ export default function LoginPage() {
   const recuperarContrasena = async () => {
     const e = email.trim().toLowerCase();
     if (!e || e.indexOf('@') < 0) { setError('Escribe tu correo arriba y vuelve a tocar “Crear o restablecer contraseña”.'); return; }
-    setLoading(true); setError(''); setResetMsg('');
+    setLoading(true); setError(''); setResetMsg(''); setOfrecerCrear(false);
     try {
       await sendPasswordResetEmail(auth, e);
     } catch (err) {
       if (err.code === 'auth/invalid-email') { setError('El correo no es válido.'); setLoading(false); return; }
       if (err.code === 'auth/too-many-requests') { setError('Demasiados intentos. Espera un momento e inténtalo de nuevo.'); setLoading(false); return; }
-      // Otros errores (p. ej. correo no registrado con enumeración activada): mensaje genérico de éxito.
+      if (POSIBLE_SIN_CUENTA.includes(err.code)) {
+        // La cuenta NO existe (Firebase lo confirma con user-not-found cuando la protección
+        // de enumeración está DESACTIVADA): no hay contraseña que restablecer y no se envió
+        // ningún correo. En vez del mensaje de "te enviamos un correo", guiamos a CREAR la
+        // cuenta aquí mismo, con la contraseña en pantalla y sin depender de ningún correo.
+        setResetMsg('Este correo aún no tiene una cuenta. Crea tu contraseña aquí mismo con “Crear cuenta con este correo”.');
+        setOfrecerCrear(true);
+        setLoading(false);
+        return;
+      }
+      // Otros errores (p. ej. con enumeración activada Firebase no revela si el correo existe):
+      // se cae al mensaje genérico de éxito de abajo (comportamiento de siempre).
     }
     setResetMsg('Te enviamos un correo a ' + e + ' para crear o restablecer tu contraseña. Revisa tu bandeja (y la carpeta de spam), crea tu contraseña y regresa aquí a iniciar sesión.');
     setLoading(false);
