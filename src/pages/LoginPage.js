@@ -58,7 +58,7 @@ const SPLIT_CSS = ''
   + '.lg-steps{list-style:none;padding:0;margin:20px 0 0;display:inline-block;text-align:left;}'
   + '@media(max-width:820px){'
   + '.lg-wrap{flex-direction:column;}'
-  + '.lg-side{flex:none;max-width:none;width:100%;padding:36px 24px 26px;}'
+  + '.lg-side{flex:none;max-width:none;width:100%;padding:calc(env(safe-area-inset-top,0px) + 44px) 24px 32px;}'
   + '.lg-access{flex:none;max-width:none;width:100%;padding:28px 22px 44px;}'
   + '.lg-steps{display:none;}'
   + '}';
